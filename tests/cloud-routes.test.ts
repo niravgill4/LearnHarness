@@ -11,7 +11,7 @@ const KEYS = ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY", "VERC
 const prior = Object.fromEntries(KEYS.map((key) => [key, process.env[key]]));
 for (const key of KEYS) delete process.env[key];
 process.env.LH_DATA_DIR = root;
-const local = () => { delete process.env.VERCEL; };
+const local = () => { for (const key of KEYS.slice(0, 3)) delete process.env[key]; };
 // VERCEL alone selects cloud mode without needing an account service.
 const cloud = () => { process.env.VERCEL = "1"; };
 
@@ -59,7 +59,7 @@ test("the proxy refuses unavailable and undeclared routes in cloud mode only", a
 		for (const [method, access] of Object.entries(methods)) {
 			cloud();
 			const response = await call(method, url);
-			assert.equal(response.status, access === "unavailable" ? 403 : 200, `${method} ${route}`);
+			assert.equal(response.status, access === "unavailable" ? 403 : access === "account" ? 503 : 200, `${method} ${route}`);
 			if (access === "unavailable") assert.match((await response.json()).error, /cloud mode/);
 			local();
 			assert.equal((await call(method, url)).status, 200, `${method} ${route} locally`);
@@ -68,6 +68,11 @@ test("the proxy refuses unavailable and undeclared routes in cloud mode only", a
 	cloud();
 	assert.equal((await call("GET", "/api/new-route")).status, 403);
 	assert.equal((await call("GET", "/login")).status, 200);
+	// With accounts set up, the same routes ask a signed-out caller to sign in.
+	process.env.NEXT_PUBLIC_SUPABASE_URL = "https://auth-fixture.example";
+	process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "sb_publishable_fixture";
+	assert.equal((await call("GET", "/api/stt/token")).status, 401);
+	assert.equal((await call("GET", "/api/graph/costs")).status, 403);
 });
 
 test("themes and prompts saved on the server are neither read nor written in cloud mode", () => {

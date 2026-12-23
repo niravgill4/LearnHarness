@@ -428,7 +428,7 @@ export function AgentSection({
 				if (r.ok) setPrompts(body as PromptView);
 				else setPromptsError(body.error ?? "Prompts could not be loaded.");
 			})
-			.catch(() => setPrompts(null));
+			.catch(() => setPromptsError("Prompts could not be loaded."));
 		fetch("/api/keys")
 			.then((r) => r.json())
 			.then((body: { keys: { id: string; present: boolean }[] }) => {
