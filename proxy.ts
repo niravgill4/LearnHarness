@@ -17,13 +17,18 @@ export async function proxy(request: NextRequest) {
 			{ status: 403, headers: { "Cache-Control": "no-store" } },
 		);
 	}
+	const accountsConfigured = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 	if (isApi && request.method !== "OPTIONS" && cloudMode()) {
 		const access = cloudRouteAccess(request.method, request.nextUrl.pathname);
 		if (!access || access === "unavailable") {
 			return NextResponse.json({ error: CLOUD_UNAVAILABLE }, { status: 403, headers: { "Cache-Control": "no-store" } });
 		}
+		// A shared deployment without account settings can't tell callers apart.
+		if (access === "account" && !accountsConfigured) {
+			return NextResponse.json({ error: "Accounts are not set up on this server." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+		}
 	}
-	if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+	if (accountsConfigured) {
 		return updateSession(request);
 	}
 	return NextResponse.next();
