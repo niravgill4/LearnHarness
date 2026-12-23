@@ -1,3 +1,4 @@
+import { cloudMode } from "../../core/cloud-mode.ts";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -87,6 +88,8 @@ function isExecutableFile(filePath: string): boolean {
 }
 
 export function getClaudeBinary(): string | null {
+	// A CLI on a shared server would run with the operator's environment.
+	if (cloudMode()) return null;
 	return resolveClaudeBinary({
 		env: process.env,
 		platform: process.platform,

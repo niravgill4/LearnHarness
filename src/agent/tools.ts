@@ -25,6 +25,7 @@ import { findTool } from "./tools/find.ts";
 import { grepTool } from "./tools/grep.ts";
 import { createShowImageTool } from "./tools/show-image.ts";
 import { healToolRecord } from "./tools/heal.ts";
+import { withoutPathTools } from "./tools/cloud.ts";
 import type { GraphStore } from "../core/ports.ts";
 import type { TeachingQuestionMode } from "../core/teaching-methods.ts";
 
@@ -316,7 +317,7 @@ export function createProberTools(
 	// healToolRecord (owner, 2026-10-09 — the whitehead generalization):
 	// the standard argument heal over the WHOLE registry — every tool,
 	// not just the one the latest wobble incident landed on.
-	return healToolRecord({
+	return withoutPathTools(healToolRecord({
 		...filterEnabledTools(
 			{
 				...quizzing,
@@ -346,7 +347,7 @@ export function createProberTools(
 				withoutMechanics(enabled),
 			),
 			...done,
-		});
+		}));
 }
 
 // ─── the teacher's question tools (quiz carries the position field) ──────────
@@ -447,7 +448,7 @@ export function createTeacherTools(
 	const quizzing: Record<string, AgentTool<any>> =
 		mechanics === "mixed" ? { explain: teachExplainToolFor(ctx), quiz: teachQuizToolFor(ctx) } : mechanics === "free" ? { explain: teachExplainToolFor(ctx) } : { quiz: teachQuizToolFor(ctx) };
 	// healToolRecord — same standard as the prober's registry (above).
-	return healToolRecord(
+	return withoutPathTools(healToolRecord(
 		filterEnabledTools(
 			{
 			...quizzing,
@@ -468,5 +469,5 @@ export function createTeacherTools(
 		},
 		withoutMechanics(enabled),
 		),
-	);
+	));
 }

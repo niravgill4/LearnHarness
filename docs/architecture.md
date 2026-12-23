@@ -173,6 +173,8 @@ API environment values override saved keys. Packaged subscription refresh creden
 
 ### File access and external services
 
+In cloud mode (`src/core/cloud-mode.ts`: Supabase accounts configured, or a Vercel deployment) one server is shared by many accounts, so its disk and programs are never a learner's. The path tools and the PDF-by-path job are not offered and `resolveSourcePath` and `fileAccessPolicy` refuse every path, Coding questions does not activate, and the Claude Code CLI is never located. The rest of this section describes local mode.
+
 Read-only file tools default to the server user's home, not a selected project or app data root. Walk exclusions reduce noise; they are not access authority. Session attachments carry local paths rather than uploads.
 
 The **sensitive-path guard** refuses known private home locations, `.env` files, configured auth/subscription files, and recognized credential temporary files. It checks named/canonical paths and aliases; walks skip protected locations. It is path-based defense in depth, not a content scanner, sandbox, or allowed-folders setting. Other sensitive files and learning records can remain readable. See [`fs-shared.ts`](../src/agent/tools/fs-shared.ts).
