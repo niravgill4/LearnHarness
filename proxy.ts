@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { apiRequestRefusal } from "./src/server/desktop-access.ts";
 import { updateSession } from "./lib/supabase/middleware";
+import { cloudMode } from "./src/core/cloud-mode.ts";
+import { CLOUD_UNAVAILABLE, cloudRouteAccess } from "./src/core/cloud-routes.ts";
 
 /** Protects API methods, including SSE and spending/settings routes. The one
  * streamed document route enforces the identical all-method request policy
@@ -14,6 +16,12 @@ export async function proxy(request: NextRequest) {
 			{ error: refusal },
 			{ status: 403, headers: { "Cache-Control": "no-store" } },
 		);
+	}
+	if (isApi && request.method !== "OPTIONS" && cloudMode()) {
+		const access = cloudRouteAccess(request.method, request.nextUrl.pathname);
+		if (!access || access === "unavailable") {
+			return NextResponse.json({ error: CLOUD_UNAVAILABLE }, { status: 403, headers: { "Cache-Control": "no-store" } });
+		}
 	}
 	if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
 		return updateSession(request);

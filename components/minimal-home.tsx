@@ -84,7 +84,7 @@ export function MinimalHome({
 			.then(setSnapshot)
 			.catch(() => {});
 		fetch("/api/graph/costs")
-			.then((res) => res.json() as Promise<GraphCostSummary>)
+			.then((res) => { if (!res.ok) throw new Error("costs unavailable"); return res.json() as Promise<GraphCostSummary>; })
 			.then(setCosts)
 			.catch(() => {});
 		fetch("/api/chats")

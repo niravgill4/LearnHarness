@@ -1123,7 +1123,7 @@ export function GraphView({
 	const rowIdsRef = useRef<Set<string>>(new Set());
 	const readPipelineStatus = useCallback(() => {
 		fetch("/api/graph/status")
-			.then((res) => res.json() as Promise<{ runs: typeof pipelineRuns }>)
+			.then((res) => { if (!res.ok) throw new Error("status unavailable"); return res.json() as Promise<{ runs: typeof pipelineRuns }>; })
 			.then(({ runs }) => {
 				setPipelineRuns(runs);
 				const ids = new Set(runs.map((r) => r.id));
@@ -1165,7 +1165,7 @@ export function GraphView({
 	const [costs, setCosts] = useState<GraphCostSummary | null>(null);
 	const refreshCosts = useCallback(() => {
 		fetch("/api/graph/costs")
-			.then((res) => res.json() as Promise<GraphCostSummary>)
+			.then((res) => { if (!res.ok) throw new Error("costs unavailable"); return res.json() as Promise<GraphCostSummary>; })
 			.then(setCosts)
 			.catch(() => {});
 	}, []);
