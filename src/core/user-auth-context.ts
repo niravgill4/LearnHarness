@@ -11,7 +11,24 @@ export interface UserAuthContext {
 	flushGraph?: () => Promise<void>;
 }
 
-export const userAuthStorage = new AsyncLocalStorage<UserAuthContext | null>();
+interface AccountGlobal {
+	__lhUserAuth?: AsyncLocalStorage<UserAuthContext | null>;
+	__lhEventAccountStorage?: AsyncLocalStorage<string>;
+	__lhEventAccount?: () => string | null;
+}
+// globalThis-backed like the event bus: separately compiled Next entries must
+// see one context, or an event would lose its account.
+const shared = globalThis as typeof globalThis & AccountGlobal;
+
+export const userAuthStorage = (shared.__lhUserAuth ??= new AsyncLocalStorage<UserAuthContext | null>());
+const eventAccountStorage = (shared.__lhEventAccountStorage ??= new AsyncLocalStorage<string>());
+
+/** Mark events emitted by `task` as this account's, without giving it the
+ * account's keys or graph as userAuthStorage does. */
+export function emitForAccount<T>(userId: string | null | undefined, task: () => T): T {
+	return userId ? eventAccountStorage.run(userId, task) : task();
+}
+shared.__lhEventAccount = () => eventAccountStorage.getStore() ?? userAuthStorage.getStore()?.userId ?? null;
 
 export function getActiveUserKeys(): Record<string, string> | null {
 	return userAuthStorage.getStore()?.keys ?? null;

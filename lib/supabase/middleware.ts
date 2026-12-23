@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { sessionAccess } from "./session-access";
 
 export async function updateSession(request: NextRequest) {
 	let supabaseResponse = NextResponse.next({
@@ -64,9 +65,9 @@ export async function updateSession(request: NextRequest) {
 		let id: string;
 		try { id = decodeURIComponent(sessionPath[1]!); }
 		catch { return respond(NextResponse.json({ error: "Invalid session ID." }, { status: 400 })); }
-		const { data, error } = await supabase.from("chats").select("id").eq("id", id).eq("user_id", user.id).maybeSingle();
-		if (error) return respond(NextResponse.json({ error: "Could not verify session access." }, { status: 503, headers: { "Cache-Control": "no-store" } }));
-		if (!data) return respond(NextResponse.json({ error: "Not found" }, { status: 404, headers: { "Cache-Control": "no-store" } }));
+		const access = await sessionAccess(user.id, id);
+		if (access === "error") return respond(NextResponse.json({ error: "Could not verify session access." }, { status: 503, headers: { "Cache-Control": "no-store" } }));
+		if (access === "missing") return respond(NextResponse.json({ error: "Not found" }, { status: 404, headers: { "Cache-Control": "no-store" } }));
 	}
 
 	// Redirect authenticated users away from /login back to app

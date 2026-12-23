@@ -68,10 +68,14 @@ export type ServerEvent<K extends ServerEventType = ServerEventType> = {
 	[T in K]: { type: T } & ServerEvents[T];
 }[K];
 
-export type ServerEventListener = (event: ServerEvent) => void;
+/** `account` is the account whose work emitted the event; null in local mode
+ * or when the emitter ran outside an account context. */
+export type ServerEventListener = (event: ServerEvent, account: string | null) => void;
 
 interface LhEventsGlobal {
 	__lhEventBus?: Set<ServerEventListener>;
+	/** Installed by user-auth-context.ts; this file also ships to the browser. */
+	__lhEventAccount?: () => string | null;
 }
 
 /** The shared listener set — globalThis-backed so every Next module entry
@@ -95,11 +99,12 @@ export function subscribe(listener: ServerEventListener): () => void {
  *  listener throwing must never break the others or the emitter: each
  *  call is isolated, the failure logged, the loop continues. */
 export function emit<K extends ServerEventType>(type: K, payload: ServerEvents[K]): void {
+	const account = (globalThis as typeof globalThis & LhEventsGlobal).__lhEventAccount?.() ?? null;
 	// Snapshot: a listener that unsubscribes (or subscribes) mid-emit must
 	// not mutate the set under iteration.
 	for (const listener of [...listeners()]) {
 		try {
-			listener({ type, ...payload } as ServerEvent);
+			listener({ type, ...payload } as ServerEvent, account);
 		} catch (err) {
 			console.error(`[events] listener failed on ${type}:`, err);
 		}
