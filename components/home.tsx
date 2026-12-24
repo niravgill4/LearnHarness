@@ -23,6 +23,10 @@ import { Composer } from "@/components/composer";
 import { SessionStarter } from "@/components/start-session";
 import type { TurnUsage } from "@/src/core";
 import { AsciiLandscape, LandscapeControls } from "@/components/ascii-landscape";
+import { RecentSessions } from "@/components/recent-sessions";
+
+/** Where the home art thins out into the page: below, and toward the text. */
+const heroEdge = (width: number) => width > 760 ? [240, 0, 0, Math.min(1000, width * 0.86)] as const : [150, 0, 0, 0] as const;
 
 /**
  * Home — the knowledge graph is the main view, full-bleed edge to edge
@@ -202,12 +206,14 @@ export function Home({
 			    never needs to receive events — the mask routes the pixels. */}
 			<div className="lh-drag absolute inset-x-0 top-0 h-13" aria-hidden="true" />
 
-            <section className="studio-heading" aria-label="Learning studio">
-                <AsciiLandscape className="studio-landscape" />
-                <div className="studio-heading-copy"><h1>Your learning studio</h1>
-                <p>Explore, practise, and connect what you learn.</p></div>
-                <LandscapeControls compact />
-            </section>
+			<div className="studio-hero" aria-hidden="true">
+				<AsciiLandscape edge={heroEdge} focus={0.42} />
+			</div>
+			<section className="studio-heading" aria-label="Learning studio">
+				<h1>Your learning studio</h1>
+				<p>Explore, practise, and connect what you learn.</p>
+			</section>
+			<div className="studio-scene"><LandscapeControls compact /></div>
 
 			{/* The main view — full-bleed (owner, graph-view round 1): no
 			    padding on any side; it runs from the sidebar to the right edge
@@ -249,8 +255,7 @@ export function Home({
 					    send consumes it). Practice mode with nothing picked
 					    shows the pick HINT so the affordance is discoverable;
 					    teaching mode with nothing picked renders nothing. */}
-					<div className="studio-editor-heading"><span>{mode === "practice" ? "Practice desk" : "A new learning thread"}</span><h2>{mode === "practice" ? "Practise an idea." : "Start a learning thread."}</h2><p>{mode === "practice" ? "Revisit an idea until you can reason through it." : "Pick a question. We’ll work through it together."}</p></div>
-                    <ComposerActions
+					<ComposerActions
 						picker={(practiceProps.length > 0 || mode === "practice") && (
 							<NodePickerControl
 								count={practiceProps.length}
@@ -306,7 +311,7 @@ export function Home({
 										className={
 											"flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors apple-btn-tactile cursor-pointer " +
 											(mode === m
-												? "bg-accent text-foreground "
+												? "text-foreground"
 												: "text-muted-foreground hover:text-foreground")
 										}
 									>
@@ -320,12 +325,12 @@ export function Home({
                         />
                     </div>
 					{!topic.trim() && !dictation.active && (
-						<div className="mt-5 flex items-center justify-start sm:justify-center gap-3 overflow-x-auto py-1 scrollbar-none">
+						<div className="studio-suggestions">
 							{[
-								{ label: "Quantum Computing", icon: "⚡" },
-								{ label: "Transformer Attention", icon: "🧠" },
-								{ label: "CRISPR-Cas9", icon: "🧬" },
-								{ label: "Fourier Transform", icon: "📐" },
+								{ label: "Quantum Computing" },
+								{ label: "Transformer Attention" },
+								{ label: "CRISPR-Cas9" },
+								{ label: "Fourier Transform" },
 							].map((item) => (
 								<button
 									key={item.label}
@@ -335,10 +340,9 @@ export function Home({
 										setTopic(item.label);
 										topicInputRef.current?.focus();
 									}}
-									className="flex items-center gap-1.5 rounded-lg px-2 py-2 text-xs text-muted-foreground hover:text-foreground transition-colors apple-btn-tactile cursor-pointer shrink-0"
+									className="studio-suggestion apple-btn-tactile"
 								>
-
-									<span>{item.label}</span>
+									{item.label}
 								</button>
 							))}
 						</div>
@@ -346,6 +350,7 @@ export function Home({
 				</div>
 			</div>
 
+			<RecentSessions />
 			<SurfaceRegion target={surfaceTarget} />
 			</div>
 			{/* Floating host chrome stays outside page-content coverage, after

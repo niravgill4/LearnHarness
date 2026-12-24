@@ -167,9 +167,9 @@ export function PracticeDock({ viewReader, problemCallId, input, expanded, onExp
 			    cards' label row — owner round, 2026-10-05) + the statement,
 			    markdown + LaTeX rendered, capped by the measured column
 			    (--dock-max-h; the old fixed 40vh cut long problems short). */}
-			<div data-dock-scroll-area="" className="max-h-[var(--dock-max-h,40vh)] overflow-y-auto px-4 pt-3 pb-2">
-				<div className="mb-1 text-xs font-medium tracking-normal text-muted-foreground">Problem</div>
-				<div className="lh-prose text-[15px]">
+			<div data-dock-scroll-area="" className="max-h-[var(--dock-max-h,40vh)] overflow-y-auto px-6 pt-5 pb-3">
+				<div className="mb-1.5 text-xs font-medium tracking-normal text-muted-foreground">Problem</div>
+				<div className="lh-question">
 					<ToolContentResponse>{input.statement}</ToolContentResponse>
 				</div>
 			</div>
@@ -184,10 +184,10 @@ export function PracticeDock({ viewReader, problemCallId, input, expanded, onExp
 			    Shift+Enter makes a newline — less to decide about. */}
 			<div
 				data-testid="practice-thinking-field"
-				className="m-1.5 rounded-[10px] border border-border/70 bg-background/60 transition-colors focus-within:border-primary/50"
+				className="lh-answer-field mx-4 mb-4"
 			>
 				<div className="px-2.5 pt-2 text-xs font-medium tracking-normal text-muted-foreground">
-					YOUR THINKING
+					Your thinking
 				</div>
 				<PathInput
 					value={thinking}
@@ -218,11 +218,8 @@ export function PracticeDock({ viewReader, problemCallId, input, expanded, onExp
 						"field-sizing-content lh-input max-h-64 min-h-16 w-full resize-none bg-transparent px-2.5 pb-2 outline-none placeholder:text-muted-foreground",
 					)}
 				/>
-				{/* The submit row (owner round 4, 2026-10-05): IDENTICAL to the
-				    question dock's — hint left, the SAME Button (h-9, px-3.5),
-				    one p-1 row. Corner radii concentric: shell 16 − m-1.5 (6) =
-				    field 10 − p-1 (4) = button 6. */}
-				<div className="flex items-center justify-between gap-2 p-1">
+				{/* The submit row matches the question dock's: hint left, the same button. */}
+				<div className="flex items-center justify-between gap-2 p-1.5">
 					<span aria-hidden className="pl-1.5 text-xs text-muted-foreground">
 						{compactionRunning ? "compacting session…" : "↵ submits · ⇧↵ newline"}
 					</span>
@@ -231,7 +228,7 @@ export function PracticeDock({ viewReader, problemCallId, input, expanded, onExp
 						data-testid="practice-send"
 						disabled={(customInput ? !customInput.ready : (!thinking.trim() && !hasPendingInput && !hasDrawing)) || compactionRunning || preparing || drawingActive}
 						onClick={() => submit()}
-						className="ml-auto h-9 rounded-[6px] px-3.5 text-sm font-medium"
+						className="ml-auto h-10 rounded-full px-5"
 					>
 						{customInput ? "Submit" : hasDrawing ? "Submit written work" : "Submit thinking"}
 					</Button>

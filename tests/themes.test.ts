@@ -68,7 +68,7 @@ describe("presets", () => {
 			assert.equal(t.builtin, true);
 		}
 		assert.deepEqual([...ids], [
-			"default", "catppuccin-latte", "catppuccin-frappe", "catppuccin-macchiato", "catppuccin-mocha",
+			"default", "evening", "graphite", "catppuccin-latte", "catppuccin-frappe", "catppuccin-macchiato", "catppuccin-mocha",
 			"rose-pine", "rose-pine-dawn", "gruvbox-dark", "ivory", "pastel", "nvchad-onedark",
 		]);
 	});
@@ -95,8 +95,8 @@ function cssBlock(css: string, selector: string): Map<string, string> {
 describe("themeVars — the adapter", () => {
 	it("Default reproduces app/globals.css's literals exactly", () => {
 		const css = fs.readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
-		const block = cssBlock(css, ":root,\n.dark");
-		for (const [token, value] of Object.entries(themeVars(DEFAULT_THEME.colors, "dark"))) {
+		const block = cssBlock(css, ":root");
+		for (const [token, value] of Object.entries(themeVars(DEFAULT_THEME.colors, DEFAULT_THEME.mode))) {
 			assert.equal(block.get(token), value, token);
 		}
 	});
@@ -108,6 +108,19 @@ describe("themeVars — the adapter", () => {
 		assert.equal(dark["--ring"], mocha.colors.accent);
 		const latte = BUILTIN_THEMES.find((t) => t.id === "catppuccin-latte")!;
 		assert.equal(themeVars(latte.colors, "light")["--accent"], "#d8dbe1", "light hovers darken: mantle #e6e9ef − 14");
+	});
+
+	it("primary actions fill with the accent under a readable label, in every preset", () => {
+		for (const t of BUILTIN_THEMES) {
+			const v = themeVars(t.colors, t.mode);
+			assert.equal(v["--primary"], t.colors.accent, t.id);
+			const lum = (hex: string) => [0.2126, 0.7152, 0.0722].reduce((sum, w, i) => {
+				const c = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255;
+				return sum + w * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+			}, 0);
+			const [a, b] = [lum(v["--primary"]!), lum(v["--primary-foreground"]!)];
+			assert.ok((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5, `${t.id}: ${v["--primary-foreground"]} on ${v["--primary"]}`);
+		}
 	});
 
 	it("emphasis and status inks come straight from the theme", () => {

@@ -1,169 +1,151 @@
 ---
 name: Cognera
-description: A focused learning workspace opening onto living halftone landscapes.
+description: A light learning workspace with live ASCII landscapes at its edges.
 colors:
-  canvas: "#1a1a1e"
-  surface: "#24242a"
-  edge: "#3b3b43"
-  text: "#f2f1f5"
-  text-muted: "#b0adbd"
-  accent: "#007aff"
-  mark-secondary: "rgb(148,148,148)"
-  onboarding-ground: "#101312"
-  onboarding-surface: "#1b211f"
-  onboarding-line: "#48514a"
-  onboarding-ink: "#f3f5ee"
-  onboarding-muted: "#bec7be"
-  onboarding-action-ink: "#17231a"
-  scene-rainforest: "#b8d5aa"
-  scene-lighthouse: "#b8cddd"
-  scene-cherry-blossom: "#e3b9cc"
-  scene-caravan: "#e4c69c"
-  scene-maples: "#e3b59c"
+  canvas: "#ffffff"
+  surface: "#f1f6f1"
+  edge: "#dde6de"
+  text: "#13231a"
+  text-muted: "#52635a"
+  accent: "#14744a"
+  accent-ink: "#ffffff"
+  hover: "#e3e8e3"
+  error: "#b23a26"
+  warning: "#8a5a08"
+  evening-canvas: "#131a16"
+  evening-surface: "#1c2520"
+  evening-edge: "#2c3831"
+  evening-text: "#edf3ee"
+  evening-text-muted: "#a3b2a8"
+  evening-accent: "#7fd3a3"
 typography:
-  metadata:
-    fontFamily: "lh-interface, sans-serif"
-    fontSize: "10px"
-    fontWeight: 400
-    lineHeight: 1.4
   caption:
     fontFamily: "lh-interface, sans-serif"
-    fontSize: "11px"
+    fontSize: "13px"
     fontWeight: 400
     lineHeight: 1.4
-  input:
+  control:
     fontFamily: "lh-interface, sans-serif"
     fontSize: "15px"
-    fontWeight: 400
-    lineHeight: 1.6
-  display:
-    fontFamily: "lh-interface, sans-serif"
-    fontSize: "44px"
-    fontWeight: 450
-    lineHeight: 1.16
-    letterSpacing: "-0.04em"
-  onboarding-display:
-    fontFamily: "lh-interface, sans-serif"
-    fontSize: "58px"
-    fontWeight: 450
-    lineHeight: 1.08
-    letterSpacing: "-0.04em"
-  studio-display:
-    fontFamily: "lh-interface, sans-serif"
-    fontSize: "36px"
-    fontWeight: 450
-    lineHeight: 1.17
-    letterSpacing: "-0.035em"
+    fontWeight: 550
+    lineHeight: 1.4
   body:
     fontFamily: "lh-interface, sans-serif"
     fontSize: "16px"
     fontWeight: 400
-    lineHeight: 1.8
-  control:
+    lineHeight: 1.5
+  question:
     fontFamily: "lh-interface, sans-serif"
-    fontSize: "13px"
-    fontWeight: 500
-    lineHeight: 1.4
+    fontSize: "21px"
+    fontWeight: 620
+    lineHeight: 1.32
+    letterSpacing: "-0.018em"
+  lesson-display:
+    fontFamily: "lh-interface, sans-serif"
+    fontSize: "56px"
+    fontWeight: 680
+    lineHeight: 1.03
+    letterSpacing: "-0.04em"
+  studio-display:
+    fontFamily: "lh-interface, sans-serif"
+    fontSize: "76px"
+    fontWeight: 680
+    lineHeight: 0.98
+    letterSpacing: "-0.045em"
 rounded:
-  control: "12px"
-  onboarding-action: "10px"
-  onboarding-input: "11px"
-  onboarding: "24px"
-  onboarding-phone: "20px"
-  sidebar: "22px"
-  composer: "20px"
-  workspace: "23px"
-  workspace-phone: "18px"
-  hero: "17px"
+  control: "99px"
+  field: "16px"
+  card: "20px"
+  composer: "28px"
+  dialog: "28px"
 spacing:
   xs: "8px"
   sm: "12px"
-  frame: "14px"
   md: "16px"
-  landscape-gutter: "20px"
   lg: "24px"
 components:
   button-primary:
-    backgroundColor: "{colors.text}"
-    textColor: "{colors.canvas}"
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.accent-ink}"
     rounded: "{rounded.control}"
-  onboarding-primary:
-    backgroundColor: "var(--landscape-accent)"
-    textColor: "{colors.onboarding-action-ink}"
-    rounded: "{rounded.onboarding-action}"
-    padding: "13px 16px"
-  onboarding-input:
-    backgroundColor: "{colors.onboarding-surface}"
-    textColor: "{colors.onboarding-ink}"
-    rounded: "{rounded.onboarding-input}"
-    padding: "0 14px"
-    height: "47px"
   composer:
+    backgroundColor: "{colors.canvas}"
     rounded: "{rounded.composer}"
+  card:
+    backgroundColor: "{colors.surface}"
+    rounded: "{rounded.card}"
 ---
 
 ## Overview
 
-**Creative North Star: "Keep the learning in focus."**
+**Creative North Star: "A morning desk with a window onto the landscape."**
 
-Cognera opens onto the user's five supplied ASCII Magic halftone landscapes. Their colored dots carry the visual personality, while account forms, the learning desk, and the knowledge atlas retain their familiar copy and behavior. One continuous landscape plane crosses the two onboarding cards; the main workspace gives the landscape a wide header and a small still in navigation.
-
-Floating monochrome navigation and an inset workspace frame the actual learning content. Home keeps the working desk on the left and the real knowledge atlas beside it, stacking them in narrow containers. Conversations retain a continuous reading canvas with neutral learner bubbles and unboxed assistant replies.
+Cognera is white paper on a sage frame, with deep green ink and one green action color. Large, plain headings say where you are; the learning material sits directly on the page with very few boxes. The personality comes from nine ASCII landscapes, drawn live in real characters, that open at the edge of every main screen and thin out into the page.
 
 **Key Characteristics:**
 
-- Supplied halftone landscapes with scene-derived accents.
-- One continuous onboarding video beneath two equal desktop cards.
-- Quiet, theme-aware learning surfaces and a unified composer.
-- Readable forms, optional landscape controls, and still-image fallbacks.
+- White reading paper, a quiet sage frame, one green for every action.
+- ASCII landscapes on every screen, printed dark enough to read as characters.
+- Big headings (40 to 76px), body text at 16px, and nothing smaller than 13px.
+- Round controls at least 32px high, and soft shadows instead of outlines for things you can press.
+- The same layout on a phone, a tablet and a wide window.
 
 ## Colors
 
-The Default workspace neutrals above remain theme-aware. The onboarding palette supplies a deep green-black ground, a legible field surface and line, chalk text, and muted supporting text. Scene accents follow the selected rainforest, lighthouse, cherry blossom, caravan, or maple landscape; they color onboarding primary actions, scene indicators, and restrained focus or active details.
+The Default theme is light: paper `#ffffff`, surface `#f1f6f1`, line `#dde6de`, ink `#13231a`, muted ink `#52635a`, green `#14744a`. **Evening** is the same design after dark, and **Graphite** is the dark palette Default used before. Every surface derives from the active theme, so the other presets and custom themes keep working. Semantic success, warning and error colors keep their meanings. Default bold text is neutral; configured emphasis colors are preserved.
 
-Custom themes and explicit appearance overrides remain authoritative in the workspace. Black surfaces derive from the active background; light variants derive from white. Semantic success, warning, and error colors retain their meanings. Default bold text is neutral, while configured emphasis colors are preserved.
+Landscapes carry their own color. Interface controls never take a color from the scene.
 
-**The Readable Foreground Rule.** Keep text and controls above localized dark scrims; landscape pixels must not become a filter over forms or learning records.
+**The Readable Foreground Rule.** The landscape thins out to paper before it reaches text. Controls that float over it sit on a solid surface. Never print characters behind a form, a question or a learning record.
 
 ## Typography
 
-Inter is bundled locally as `lh-interface`. Interface labels use one family with restrained size and weight changes. The onboarding display grows to 66px on wide screens and reduces to 39px on phones; the studio display reduces to 29px on phones. Reading text defaults to 16px with comfortable leading; users retain reading-family, size, heading-weight, and serif-title preferences. Source Sans 3 and JetBrains Mono remain bundled choices. Use balanced headings and truncate navigation titles without truncating conversation content.
+Figtree is bundled locally as `lh-interface`, with Inter behind it for Greek, Cyrillic and Vietnamese. One family does everything; size and weight carry the order. Reading text defaults to 16px; learners keep their reading family, size, heading weight and serif title preferences. Source Sans 3 and JetBrains Mono remain bundled choices. Use sentence case, balanced headings, and no all-caps labels. Truncate navigation titles, never conversation content.
 
 ## Layout
 
-The desktop workspace has 14px outer padding and a 14px gap. The sidebar is 240px wide. Conversation content is constrained to a 48rem column. The composer uses the existing question-height and scroll-reserve machinery. Under 928px, browser navigation becomes an independently toggled overlay; widening restores the desktop preference. At phone widths the workspace frame uses 8px padding.
+The sage frame holds the sidebar and the paper, whose left corners are rounded. Under 928px the sidebar becomes an overlay with a dimmed page behind it, and the paper fills the window.
 
-Onboarding has a maximum width of 1440px and two equal desktop cards separated by a 20px ground-colored gutter. A single video covers the shared plane beneath both cards; each card clips and scrims its own foreground. The desktop plane has a 680px minimum height, and the form card scrolls independently when needed. At 950px and below, the cards stack with a 16px gutter and the page scrolls. At 520px and below, cards use the phone corners and form inputs retain a readable 16px size.
-
-Home places the landscape header above one flow-based desk/atlas grid with 24px gaps and margins. At a studio container width of 800px and below, the desk stacks above the atlas. Atlas actions wrap inside the available width, including at 320px. Phone layouts retain all input controls; short windows keep the editor below the heading.
+- **Home:** the landscape opens on the right, with the heading and composer over the clear side. Recent sessions and the knowledge atlas follow in two columns, and stack below 980px of content width.
+- **Lesson:** a 47rem reading column under a large title. The landscape shows in full at the top of a lesson and folds to a strip as you read. In wide windows the plan stays beside the text.
+- **New session:** a heading and composer beside the landscape.
+- **Sign-in and setup:** the form on paper to the left and the landscape to the right; below 860px the landscape moves above the form.
+- **Settings:** section list beside the settings; under 640px the list becomes one scrolling row.
 
 ## Elevation & Depth
 
-Use tonal layers, fine borders, and localized scrims to separate the landscape from interaction. Onboarding cards have no drop shadow; the form content receives an additional dark scrim. The composer has a quiet diffuse shadow and a scene-tinted focus border. Its earlier iridescent rim and the learning-status island rim are suppressed in the landscape workspace.
-
-Menus retain offset diffuse shadows and portal out of clipped containers. Assistant text has no surrounding card or shadow. Preserve accessible focus in plugin editors outside the composer surface.
+Three soft shadows (`--lift-1` controls, `--lift-2` composer and toolbars, `--lift-3` menus and dialogs) mark what floats. Cards that only group content use the surface color with no border or shadow. In dark themes, depth comes from lighter surfaces.
 
 ## Shapes
 
-Use the distinct corner roles in the frontmatter: broad onboarding cards, slightly tighter workspace and sidebar frames, a compact composer, and a landscape header that shares its corners with the atlas. Onboarding cards tighten on phones; the workspace frame also has its own phone radius. White workspace actions, solid scene-colored onboarding actions, and circular scene/send controls establish hierarchy. Secondary controls remain tonal or transparent. Do not turn every label into a bordered capsule.
+Controls are pills or circles. Fields and options use 16 to 18px corners, cards 20 to 22px, dialogs 28px. Plan steps are rounded boxes, and the current one has a green glow.
 
 ## Components
 
-Home, draft, and chat share the same Composer. Its toolbar groups attachment, mode/model, thinking, voice, and send. Question and practice docks preserve their folding and editor ownership. Learner messages use neutral bubbles; assistant responses read as a continuous document. Settings use labeled groups and rows with consistent monochrome switches and triggers. Preserve plugin-supplied button colors and native disabled/focus behavior.
+Home, draft and chat share the same Composer. Question and practice docks keep their folding and editor ownership. Learner messages sit in a tinted bubble; assistant replies read as a continuous document. Settings use labeled groups and rows. Preserve plugin-supplied button colors and native disabled and focus behavior.
 
-Onboarding keeps existing account, provider, model-role, and first-question flows and copy. Fields use the onboarding surface and line tokens. Primary actions take the current scene accent and dark action ink; hover lightens the accent, and focus stays explicit. Account availability and provider requirements remain truthful.
+**ASCII landscape** (`components/ascii-landscape.tsx`, `lib/ascii-landscape-renderer.ts`). One WebGL canvas per open landscape draws a small, dot-free copy of the clip as characters. The character comes from local brightness, and its ink stays dark on light paper (light on dark paper) so the art is easy to see. `edge` sets how far the art thins out into the page on each side.
 
-The landscape uses local MP4 derivatives and matching WebP posters of the five supplied exports: rainforest falls, lighthouse in the storm, cherry blossom river, caravan at dusk, and autumn among the maples. A full page load chooses a scene different from the preceding load when browser storage is available. Route and form steps keep the same scene; shuffle and pause do not reset forms or drafts. The sidebar thumbnail is a static poster that also shuffles the shared scene.
+- `AsciiLandscape` is the live surface; `scene` pins one landscape instead of the shared one.
+- `AsciiThumb`, `LandscapeCorner` and the sidebar miniature use printed stills.
+- `landscapeIndexFor(id)` gives a session the same landscape every time.
+- While the learner's own AI builds a demo or picture, its card shows a moving strip of the lesson's landscape.
 
-One native muted, inline video serves each active landscape surface. Reduced motion and data saving retain the still without loading the video. Offscreen or hidden surfaces pause; blocked autoplay and media errors retain the poster. Background media is decorative and never captures pointer events. Motion uses no frame-by-frame React updates. Scene controls offer shuffle, pause/play, and an artwork credit on onboarding; controls grow from 36px to 40px on phones.
+A full page load picks a scene different from the last one when browser storage is available. Shuffle and pause never reset a form or draft.
+
+## Motion
+
+Things enter with `--ease-out` and panels move with `--ease-sheet`, in under 300ms. Buttons press to 97% scale. Hover effects apply only to a mouse or trackpad. Reduced motion shows one still landscape frame and removes movement; data saving does the same. Offscreen, covered and hidden landscapes stop drawing. Nothing animates through React state per frame.
+
+Lesson demos are made by whichever AI account the learner connected. They run in a sandboxed frame inside a plain card, so the card must suit any content.
 
 ## Do's and Don'ts
 
 - Do use actual learning records and truthful empty states.
-- Do preserve user themes, configured emphasis, reading preferences, keyboard shortcuts, and plugin contracts.
-- Do use the five supplied landscape exports and their local derivatives; retain the provenance in `public/landscapes/SOURCES.md`.
-- Do keep forms legible above the shared landscape and preserve all existing copy and product flows.
+- Do preserve user themes, configured emphasis, reading preferences, keyboard shortcuts and plugin contracts.
+- Do draw landscapes from the nine supplied exports and their local derivatives; keep `public/landscapes/SOURCES.md` current.
 - Do verify menus, expanded questions, long text, and narrow or short layouts in the rendered application.
+- Don't fade the ASCII art to a faint texture. Where it shows, it should read as characters.
 - Don't replace accessible focus with visual subtlety.
-- Don't replace supplied artwork with generated substitutes, decorative stock scenes, or remote embeds.
-- Don't add landscape motion to the reading canvas or use it to obscure learning records.
+- Don't replace supplied artwork with generated substitutes, stock scenes or remote embeds.
+- Don't put landscape motion behind reading text or learning records.

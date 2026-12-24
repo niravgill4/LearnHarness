@@ -170,7 +170,7 @@ export function AccountSection() {
 								disabled={busy}
 								className="w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground outline-none transition-colors focus:border-primary disabled:opacity-50"
 							/>
-							<p className="mt-1 text-[11px] text-muted-foreground/80">Email changes require confirmation before the new address becomes active.</p>
+							<p className="mt-1 text-xs text-muted-foreground/80">Email changes require confirmation before the new address becomes active.</p>
 						</div>
 
 						<div className="pt-1">
@@ -188,7 +188,7 @@ export function AccountSection() {
 					<div className="flex items-center justify-between border-t border-border pt-4">
 						<div>
 							<strong className="block text-xs font-medium text-foreground">This session</strong>
-							<p className="text-[11px] text-muted-foreground">Sign out of Cognera on this browser.</p>
+							<p className="text-xs text-muted-foreground">Sign out of Cognera on this browser.</p>
 						</div>
 						<button
 							type="button"
@@ -205,7 +205,7 @@ export function AccountSection() {
 						<div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
 							<div>
 								<strong className="block text-xs font-semibold text-destructive">Delete account</strong>
-								<p className="mt-0.5 text-[11px] text-muted-foreground">
+								<p className="mt-0.5 text-xs text-muted-foreground">
 									Permanently wipe your account and all stored chats, graphs, and settings from the database.
 								</p>
 							</div>
@@ -233,7 +233,7 @@ export function AccountSection() {
 						if (!deleting) setShowDeleteModal(false);
 						return "closed";
 					}}
-					backdropProps={{ className: "fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm" }}
+					backdropProps={{ className: "lh-scrim fixed inset-0 z-50 flex items-center justify-center" }}
 					frame={
 						<div
 							role="dialog"

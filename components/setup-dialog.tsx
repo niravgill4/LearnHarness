@@ -432,7 +432,7 @@ function OpenSetupDialog({ onClose, onDone }: SetupDialogProps) {
 	/>;
 
 	return <HostDialog open onClose={() => { onClose(); return "closed"; }} aria-label="Set up your models"
-		backdropProps={{ className: "fixed inset-0 z-50 flex items-center justify-center bg-background/80", "data-testid": "setup-backdrop" }}
+		backdropProps={{ className: "lh-scrim fixed inset-0 z-50 flex items-center justify-center", "data-testid": "setup-backdrop" }}
 		frame={<div data-testid="setup-dialog"
 			className="settings-dialog-pop flex max-h-[85vh] w-[640px] max-w-[90vw] flex-col overflow-hidden rounded-md border border-border bg-card shadow-xl"
 			onClick={(e) => e.stopPropagation()} />}>
@@ -482,7 +482,7 @@ function OpenSetupDialog({ onClose, onDone }: SetupDialogProps) {
 										{!catalog?.slots?.[slot]?.model && !picked[slot] && (
 											<span
 												data-testid={`setup-needed-${slot}`}
-												className="rounded-sm border border-border px-1 py-0.5 text-[10px] font-normal tracking-wide text-muted-foreground"
+												className="rounded-sm border border-border px-1 py-0.5 text-xs font-normal tracking-wide text-muted-foreground"
 											>
 												needed
 											</span>

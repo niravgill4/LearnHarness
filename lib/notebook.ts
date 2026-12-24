@@ -21,12 +21,13 @@ export type NoteBook = { id: string; title: string };
 export type NotebookData = { notebooks: NoteBook[]; sections: NoteSection[]; pages: NotePage[] };
 export type NotebookSnapshot = { version: number; data: NotebookData; storage: "cloud" | "local" };
 export const emptyNotebook = (): NotebookData => ({ notebooks: [], sections: [], pages: [] });
-export const newNotePage = (sectionId: string): NotePage => ({
+/** Paper follows the theme the page is created in, and is saved with the page. */
+export const newNotePage = (sectionId: string, tone: "light" | "dark" = "light"): NotePage => ({
 	id: crypto.randomUUID(),
 	sectionId,
 	title: "Untitled page",
 	paper: "plain",
-	tone: "dark",
+	tone,
 	blocks: [],
 	strokes: [],
 	updatedAt: new Date().toISOString(),

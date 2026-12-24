@@ -135,13 +135,13 @@ export function MinimalHome({
 			    entry law). */}
 			<div className="lh-no-drag lh-wco-floating absolute right-2 top-2 z-10 flex max-w-[calc(100%-5.5rem)] flex-col items-end gap-2">
 				<div className="flex min-w-0 items-start gap-2">
-					<div className="graph-chrome-fade-in shrink-0 rounded-full border border-white/10 apple-glass-pill px-1.5 py-1 shadow-lg backdrop-blur">
+					<div className="graph-chrome-fade-in shrink-0 rounded-full apple-glass-pill px-1.5 py-1 shadow-lg backdrop-blur">
 						<Hint label="Every reasoning chain" side="bottom">
 							<button
 								type="button"
 								onClick={() => setChainsOpen(true)}
 								data-testid="open-chain-table"
-								className="flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs text-muted-foreground transition-all hover:text-foreground hover:bg-white/10 apple-btn-tactile cursor-pointer"
+								className="flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs text-muted-foreground transition-all hover:text-foreground hover:bg-accent apple-btn-tactile cursor-pointer"
 							>
 								<ListTreeIcon className="size-3" />
 								Chains

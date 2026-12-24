@@ -3,11 +3,10 @@ import type { Phase3 } from "@/src/core";
 /**
  * The in-session phase presentation (owner, minimal-color round —
  * monochrome now): the header chip next to the session title, and the
- * dotted boundary rule the transcript draws where the session moves into a
+ * hairline boundary rule the transcript draws where the session moves into a
  * new phase. Phase COLOR is retired app-wide (phases only advance, so
- * color-as-signal was decoration); the label text carries the phase, and
- * the chip's old dot slot is repurposed for the braille spinner while a
- * turn is in flight — motion is the honest state signal. Replaces the old
+ * color-as-signal was decoration); the label text carries the phase.
+ * Replaces the old
  * inline plan-divider (artifact registry): the boundary is a MESSAGE-level
  * seam, so chat.tsx renders it at the message where the phase changes, not
  * inside a tool part.
@@ -17,9 +16,9 @@ import type { Phase3 } from "@/src/core";
  * probe is the start of the transcript and "Planning"/"Teaching" are the two
  * visible seams.
  *
- * Owner, minimal-color round 2: the chip is LABEL-ONLY, deliberately — a
- * working-state spinner was tried here and rejected: the pill's curve and
- * the square braille cell fought for space, and the chat surface already
+ * Owner, minimal-color round 2: no working-state spinner in the chip,
+ * deliberately. It was tried here and rejected: the pill's curve and the
+ * square braille cell fought for space, and the chat surface already
  * shows in-flight work (thinking shimmer, the dock). The chip states the
  * phase; work-state is the sidebar row's spinner.
  */
@@ -31,10 +30,8 @@ const CHIP_LABEL: Record<Phase3, string> = {
 	teach: "Teaching",
 };
 
-/** The header label: the phase as a quiet flat tag (owner,
- *  extraction-UX redesign 2026-09-24 — the UN-PILL round): no border, no
- *  pill chrome, no padding — the Plan chip is the only button-shaped thing
- *  in the top bar now. Still pure decoration (owner ask, 2026-09-17): no
+/** The header label: the phase as a quiet pill with a dot in the text's
+ *  own color. Pure decoration (owner ask, 2026-09-17): no
  *  tooltip, not selectable, not interactive in any way — no pointer events
  *  at all, so it is part of the drag surface instead of a carved-out
  *  target. */
@@ -60,11 +57,11 @@ export function PhaseDivider({ phase, nodeCount }: { phase: Phase3; nodeCount?: 
 			: CHIP_LABEL[phase];
 	return (
 		<div className="my-6 flex w-full items-center gap-3" data-testid={`phase-divider-${phase}`}>
-			<span className="h-px flex-1 bg-white/10" aria-hidden />
+			<span className="h-px flex-1 bg-border" aria-hidden />
 			<span className="rounded-full px-3 py-1 text-xs font-medium text-muted-foreground">
 				{label}
 			</span>
-			<span className="h-px flex-1 bg-white/10" aria-hidden />
+			<span className="h-px flex-1 bg-border" aria-hidden />
 		</div>
 	);
 }

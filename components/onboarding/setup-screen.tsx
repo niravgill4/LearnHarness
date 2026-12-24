@@ -285,7 +285,7 @@ export function SetupScreen() {
 										} catch {}
 									}}
 									disabled={callbackSubmitting}
-									className="rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-foreground hover:bg-muted cursor-pointer shrink-0"
+									className="rounded-full border border-border bg-background px-4 py-2 text-sm font-medium text-foreground hover:bg-muted cursor-pointer shrink-0"
 								>
 									Paste
 								</button>
@@ -315,7 +315,7 @@ export function SetupScreen() {
 				{isChatgptConnected && (
 					<div className="onboarding-keyless-card">
 						<p className="onboarding-keyless-note">
-							<CheckIcon className="inline-block w-4 h-4 mr-1 text-emerald-400" />
+							<CheckIcon className="inline-block w-4 h-4 mr-1 text-success" />
 							Connected to <strong>{activeChatgptAccount?.email || "ChatGPT"}</strong>. You can now proceed to model selection.
 						</p>
 						<button type="button" className="onboarding-primary mt-3" onClick={() => {
@@ -364,7 +364,7 @@ export function SetupScreen() {
 				<p className="onboarding-intro">Give each job its own model. Strong teaches, cheap handles lighter work, and vision reads images.</p>
 				<div className="onboarding-connected"><CheckIcon />{providerInfo.name} selected</div>
 				{geminiFreeModel && <p className="onboarding-small">For free-tier setup, use {geminiFreeModel.name} in all three roles if it’s available on your <a className="underline" href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener noreferrer">Google AI Studio project</a>.</p>}
-				<div className="onboarding-slot-tabs" role="group" aria-label="Model roles">{(["strong", "cheap", "vision"] as const).map(slot => <button key={slot} type="button" aria-pressed={activeSlot === slot} onClick={() => { setActiveSlot(slot); setSearch(""); }}><span>{slot === "strong" ? "01" : slot === "cheap" ? "02" : "03"} · {slot}</span><strong>{models.find(m => m.id === slots[slot])?.name ?? "Choose a model"}</strong></button>)}</div>
+				<div className="onboarding-slot-tabs" role="group" aria-label="Model roles">{(["strong", "cheap", "vision"] as const).map(slot => <button key={slot} type="button" aria-pressed={activeSlot === slot} onClick={() => { setActiveSlot(slot); setSearch(""); }}><span>{slot}</span><strong>{models.find(m => m.id === slots[slot])?.name ?? "Choose a model"}</strong></button>)}</div>
 				<p className="onboarding-small">{activeSlot === "strong" ? "Strong is your main tutor and the default for new lessons." : activeSlot === "cheap" ? "Cheap handles supporting tasks. Pick a faster or lower-cost model if available." : "Vision needs an image-capable model for pictures and visual material."}</p>
 				<label className="onboarding-sr-label" htmlFor="model-search">Search models</label>
 				<input className="onboarding-search" id="model-search" type="search" placeholder="Find a model…" value={search} onChange={e => setSearch(e.target.value)} />

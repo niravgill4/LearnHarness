@@ -82,6 +82,9 @@ function SimulationPreview() {
 			margin + 12 * Math.cos(radians) * t * scale,
 			floor - (12 * Math.sin(radians) * t - 9.81 * t * t / 2) * scale,
 		] as const;
+		const theme = getComputedStyle(surface);
+		const ink = theme.getPropertyValue("--lh-accent").trim() || "#14744a";
+		const rule = theme.getPropertyValue("--border").trim() || "#dde6de";
 		const start = performance.now();
 		let frame = 0;
 		function draw(now: number) {
@@ -89,20 +92,20 @@ function SimulationPreview() {
 			const progress = reduced ? 1 : Math.min(1, (now - start) / 1050);
 			ctx.clearRect(0, 0, width, height);
 			ctx.lineWidth = 1;
-			ctx.strokeStyle = "#34453a";
+			ctx.strokeStyle = rule;
 			for (let x = margin; x <= width; x += scale * 2) {
 				ctx.beginPath();
 				ctx.moveTo(x, 12); ctx.lineTo(x, floor); ctx.stroke();
 			}
 			ctx.beginPath();
 			ctx.moveTo(margin, floor); ctx.lineTo(width - margin, floor); ctx.stroke();
-			ctx.strokeStyle = "#b9d9b1";
+			ctx.strokeStyle = ink;
 			ctx.lineWidth = 2.5;
 			ctx.beginPath();
 			for (let i = 0; i <= 40; i++) ctx.lineTo(...point(flight * progress * i / 40));
 			ctx.stroke();
 			ctx.beginPath();
-			ctx.fillStyle = "#e1efd9";
+			ctx.fillStyle = ink;
 			ctx.arc(...point(flight * progress), 5, 0, Math.PI * 2);
 			ctx.fill();
 			if (progress < 1) frame = requestAnimationFrame(draw);

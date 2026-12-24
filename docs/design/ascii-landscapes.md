@@ -1,25 +1,31 @@
 # ASCII landscape surfaces
 
-## Direction contract
+## Direction
 
-THESIS: Cognera's learning space opens onto a living landscape made of halftone dots. The artwork carries the personality; the existing learning tasks and account forms stay familiar.
+The user chose "Morning" from four versions of a light redesign and asked for more ASCII art, because it was too faint before. So each landscape is now drawn in real characters, dark enough to read as characters, on every main screen. DESIGN.md records the system as built.
 
-OWN-WORLD: Ink #101312, panel #1b211f, line #48514a, chalk #f3f5ee, mist #bec7be; each landscape supplies a small natural accent. Locally bundled Inter stays the interface voice. Landscape pixels are colored dots, never a filter over real learning records. Buttons remain solid and labels readable.
+## Where it appears
 
-STORY: Sign in, connect a provider, choose the three model roles, start learning. Landscape shuffle/pause is optional and does not reset any form or draft.
+| Screen | Landscape |
+|---|---|
+| Home | Live, opening to the right of the heading |
+| Lesson and practice | Live header that folds to a strip as you read; the session keeps the same scene every time |
+| New session, Notebook without pages, Chains, sign-in and setup | Live |
+| Sessions list, sidebar, Settings, lesson setup | Printed stills |
+| A demo or picture being built | A moving strip of the lesson's scene |
 
-FIRST VIEWPORT: One continuous video sits under two equally sized onboarding cards, separated by an ink gutter. Existing heading and form copy stay above localized dark scrims. The main page uses a wide landscape above the real learning desk/atlas; conversations keep a clear reading surface. Mobile stacks the panels and keeps every control available.
+## How it is drawn
 
-FORM: seed: none (pinned). User: “Half the video should be on the left card, half the video should be on the right card” and “all the same [text] should be on top … easily clickable and viewable.” Code-led implementation using the supplied five ASCII Magic exports. Every full page load selects a different landscape from the previous load. Route/form steps keep the same scene.
+`lib/ascii-landscape-renderer.ts` runs one WebGL canvas per surface. For each character cell it samples the clear clip (`public/landscapes/clear`), picks a character by brightness, and prints it in a dark ink of that scene's color, or a light ink on dark paper. `edge` thins the art into the page before it reaches text.
 
-FINISH: Ship verdict after review: all five supplied scenes remain faithful; forms are legible; motion and performance meet the runtime constraints below. The 320px atlas action clipping found during review is resolved. DESIGN.md and its sidecar record the implemented system; shipping landscape derivatives carry their provenance in public/landscapes/SOURCES.md.
+## Runtime rules
+
+- Decorative: hidden from screen readers, never captures pointer events.
+- A printed still shows until the first frame, and stays without WebGL.
+- Reduced motion and data saving draw one frame. Offscreen surfaces, hidden windows and the pause button stop drawing.
+- No React updates per frame.
+- Scene and pause use versioned browser storage and work without it.
 
 ## Sources
 
-- https://www.ascii-magic.com/ascii — gallery reports 89 landscape pieces across 24 categories overall. Inspected the complete landscape listing: mountains, forests, underwater scenes, deserts, rivers, architecture and coasts. Gallery FAQ states the pieces are MIT licensed.
-- Five user-supplied 1920×1080 MP4 exports: rainforest-falls-mist, lighthouse-storm, cherry-blossom-river, camel-caravan-dusk, autumn-pagoda-maples. Local shipping MP4s and WebP posters are optimized derivatives of these exports; no generated substitute art or remote embed.
-- `public/landscapes/SOURCES.md` records file provenance and processing. A credit link is available with the scene controls.
-
-## Runtime constraints
-
-One native video per active scene surface. Muted inline playback; static poster for reduced motion, data saving, blocked autoplay, loading and errors. Pause when offscreen or document hidden. No animation-driven React updates. Background media never captures pointer events. Scene selection and motion preference use versioned browser storage and remain optional when storage is unavailable. No auth/model/storage behavior changes in this visual refresh.
+Nine user-supplied exports from https://www.ascii-magic.com/ascii (MIT licensed per the gallery FAQ). `public/landscapes/SOURCES.md` records files and processing. A credit link sits with the scene controls on sign-in and setup.

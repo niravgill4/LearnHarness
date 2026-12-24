@@ -266,7 +266,7 @@ export function Composer({
 						className={cn(
 							"flex size-11 shrink-0 items-center justify-center rounded-full transition-colors apple-btn-tactile cursor-pointer",
 							busy && !canSend
-								? "bg-[#2c2c2e] text-foreground hover:bg-[#3a3a3c]"
+								? "bg-foreground text-background hover:bg-foreground/85"
 								: "bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-35",
 						)}
 					>

@@ -29,7 +29,7 @@ export function installModalDom(dom: ReturnType<typeof parseHTML>) {
 		paddingLeft: "0px", paddingRight: "0px", marginLeft: "0px", marginRight: "0px", borderLeftWidth: "0px", borderRightWidth: "0px",
 	});
 	const globals = {
-		Node: dom.window.Node, HTMLInputElement: dom.window.HTMLInputElement, HTMLTextAreaElement: dom.window.HTMLTextAreaElement,
+		Node: dom.window.Node, Element: dom.window.Element, HTMLInputElement: dom.window.HTMLInputElement, HTMLTextAreaElement: dom.window.HTMLTextAreaElement,
 		MutationObserver: dom.window.MutationObserver, CustomEvent: dom.window.CustomEvent,
 		NodeFilter: { SHOW_ELEMENT: 1, FILTER_ACCEPT: 1, FILTER_SKIP: 3 }, getComputedStyle: style,
 		requestAnimationFrame: (callback: FrameRequestCallback) => setTimeout(() => callback(performance.now()), 0),
@@ -38,6 +38,8 @@ export function installModalDom(dom: ReturnType<typeof parseHTML>) {
 	const saved = new Map(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
 	Object.assign(globalThis, globals);
 	Object.assign(dom.window, { getComputedStyle: style, innerWidth: 1280, innerHeight: 800 });
+	// linkedom has no location; the Settings host reads it when it mounts.
+	if (!dom.window.location) Object.assign(dom.window, { location: new URL("http://localhost/") });
 	return () => {
 		prototype.focus = originalFocus; prototype.setAttribute = originalSetAttribute;
 		for (const [key, descriptor] of legacyEvents) {
