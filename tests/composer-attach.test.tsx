@@ -1,7 +1,7 @@
 /**
  * The composer's attach button (issue #285): the picker's twin of a file
  * drop. Picked files become quoted path chips at the caret through the
- * desktop bridge; the browser build explains instead. Same linkedom
+ * desktop bridge; the browser build attaches file contents instead. Same linkedom
  * shims as file-path-drop-zone.test.tsx (no native Selection there).
  */
 import React, { act } from "react";
@@ -174,19 +174,20 @@ describe("composer attach button", () => {
 		assert.deepEqual(result, { paths: ["/notes/a.pdf"], skipped: 2 });
 	});
 
-	it("server render is the browser case: a disabled-looking paperclip between the input and Send", () => {
+	it("server render is the browser case: an enabled paperclip between the input and Send", () => {
 		const html = renderToStaticMarkup(<Composer busy={false} value="" onChange={() => {}} onSend={() => {}} onStop={() => {}} canSend={false} />);
-		assert.match(html, /aria-label="Attach files"[^>]*aria-disabled="true"|aria-disabled="true"[^>]*aria-label="Attach files"/);
+		assert.match(html, /<button[^>]*aria-label="Attach files"/);
+		assert.doesNotMatch(html, /<button[^>]*aria-label="Attach files"[^>]*(?:disabled|aria-haspopup)/, "one click opens the picker, with no menu");
 		const editor = html.indexOf("data-file-path-input");
 		const attach = html.indexOf('data-testid="attach-files"');
 		const send = html.indexOf('aria-label="Send"');
 		assert.ok(editor >= 0 && editor < attach && attach < send, "the paperclip follows the input and precedes Send");
-		assert.ok(html.includes('type="file"') && !html.includes("accept="), "any file type");
+		assert.match(html, /type="file"[^>]*accept="image\/\*,text\/\*,[^"]*application\/pdf/, "images, text and PDFs");
 	});
 
 	it("desktop: the button offers Files/Folder, and Files keeps multi-file any-type chips at the caret", async () => {
 		const f = await fixture();
-		assert.equal(f.button.getAttribute("aria-disabled"), "false");
+		assert.equal(f.button.getAttribute("aria-haspopup"), "menu");
 		f.caret(4);
 		await act(async () => { f.button.click(); });
 		assert.equal(f.pickerClicks, 0);
@@ -287,12 +288,15 @@ describe("composer attach button", () => {
 		assert.equal(f.sends, 0);
 	});
 
-	it("browser: the button stays inert and the picker never opens", async () => {
+	it("browser: the button opens the picker directly, and a text file's contents join the draft without sending", async () => {
 		const f = await fixture({ desktop: false });
-		assert.equal(f.button.getAttribute("aria-disabled"), "true");
+		f.caret(4);
 		await act(async () => { f.button.click(); });
-		assert.equal(f.pickerClicks, 0);
-		await f.pick([f.file("a.pdf", "/a.pdf")]);
-		assert.equal(f.value, "readthis");
+		assert.equal(f.pickerClicks, 1);
+		assert.equal(f.doc.querySelector('[role="menu"]'), null);
+		await f.pick([new File(["synthetic notes"], "week 3.txt", { type: "text/plain" })]);
+		assert.match(f.value, /^read\s+\[File: week 3\.txt\]\s+```txt\s+synthetic notes\s+```\s+this$/);
+		assert.equal(f.folderCalls, 0);
+		assert.equal(f.sends, 0);
 	});
 });

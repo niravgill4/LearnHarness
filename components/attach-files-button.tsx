@@ -157,7 +157,8 @@ export function AttachFilesButton({
 				accept="image/*,text/*,.pdf,application/pdf,.txt,.md,.markdown,.js,.ts,.jsx,.tsx,.py,.json,.csv,.tsv,.html,.css"
 				data-testid="attach-files-input"
 				onChange={async (e) => {
-					const files = e.currentTarget.files;
+					const input = e.currentTarget; // React clears currentTarget once this handler awaits
+					const files = input.files;
 					if (!files || files.length === 0) return;
 					const resolve = window.lh?.getPathForFile;
 					if (resolve) {
@@ -166,7 +167,7 @@ export function AttachFilesButton({
 					} else {
 						await processAttachmentFiles(files, editorRef.current, onAttachImages);
 					}
-					e.currentTarget.value = ""; // allow re-picking the same file
+					input.value = ""; // allow re-picking the same file
 				}}
 			/>
 			<Hint label={desktop ? "Attach files or a folder" : "Attach files or images"}>
