@@ -1,8 +1,7 @@
 /**
  * Phase presentation render tests — the in-session face (components/
  * phase-divider.tsx), monochrome since the minimal-color round: the header
- * chip (label + the braille spinner in the old dot slot while a turn is in
- * flight) and the dotted transcript boundary rules. Same tsx classic-JSX
+ * chip (a dot and the label) and the hairline transcript boundary rules. Same tsx classic-JSX
  * shim as render-cards.test.tsx. (Replaces the old part-level PlanDivider
  * tests.)
  */
@@ -16,7 +15,7 @@ import { PhaseChip, PhaseDivider, planNodeCount } from "../components/phase-divi
 import { teachStepIndex } from "../src/core/phases.ts";
 
 describe("PhaseChip (header)", () => {
-	it("renders the learner-facing label — no colored dot (phase color retired)", () => {
+	it("renders the learner-facing label, with a dot in the text's own color (phase color retired)", () => {
 		for (const [phase, label] of [
 			["probe", "Probing"],
 			["plan", "Planning"],
@@ -27,33 +26,31 @@ describe("PhaseChip (header)", () => {
 			assert.ok(html.includes(`data-phase="${phase}"`));
 			assert.ok(html.includes(label), `${phase} label`);
 			assert.ok(!html.includes("bg-phase-"), `${phase} dot color retired`);
-			assert.ok(!html.includes("rounded-full bg-"), "no dot of any color — label only");
+			assert.ok(html.includes("rounded-full bg-current"), "the dot carries no phase color");
 		}
 	});
 
-	it("UN-PILLED (owner, extraction-UX redesign 2026-09-24): a flat tag — no border, no rounding, no padding", () => {
+	it("is a decorative pill: rounded and padded, but never interactive or announced", () => {
 		const html = renderToStaticMarkup(<PhaseChip phase="plan" />);
-		assert.ok(!html.includes("rounded-full"), "no pill curve");
-		assert.ok(!html.includes("border-border"), "no border chrome");
-		assert.ok(!html.includes("px-2"), "no pill padding");
-		assert.match(html, /class="[^"]*text-xs font-medium uppercase/, "the quiet flat label keeps its type treatment");
+		assert.match(html, /class="learning-island [^"]*pointer-events-none[^"]*rounded-full[^"]*text-xs font-medium"/);
+		assert.ok(html.includes('aria-hidden="true"'));
+		assert.ok(!html.includes("<button"));
 	});
 
-	it("NEVER shows a working spinner — the pill's curve suits text, not glyph cells (owner, round 2)", () => {
+	it("NEVER shows a working spinner (owner, round 2)", () => {
 		const html = renderToStaticMarkup(<PhaseChip phase="teach" />);
-		assert.ok(!html.includes("braille-spinner"), "the chip is label-only by design");
+		assert.ok(!html.includes("braille-spinner"), "the chip states the phase, not work in progress");
 		assert.ok(!html.includes("braille-frame"), "no spinner frames leak in");
 	});
 });
 
 describe("PhaseDivider (transcript boundary)", () => {
-	it("the plan seam: monochrome dotted rules + node count", () => {
+	it("the plan seam: monochrome hairline rules + node count", () => {
 		const html = renderToStaticMarkup(<PhaseDivider phase="plan" nodeCount={3} />);
 		assert.ok(html.includes('data-testid="phase-divider-plan"'));
 		assert.match(html, /Plan · 3 nodes/);
-		assert.ok(html.includes("border-dotted"), "dotted rule");
-		assert.ok(html.includes("border-border"), "monochrome rule");
-		assert.ok(!html.includes("border-phase-"), "phase-colored rules are retired");
+		assert.equal(html.split("h-px flex-1 bg-border").length - 1, 2, "a monochrome rule on each side");
+		assert.doesNotMatch(html, /(?:bg|border|text)-phase-/, "phase-colored rules are retired");
 	});
 
 	it("the teach seam: monochrome rule, no count", () => {

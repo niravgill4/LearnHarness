@@ -55,6 +55,7 @@ describe("SettingsDialog (the designed surface, SSR)", () => {
 	it("built-in navigation uses the agreed decorative Lucide icons without changing labels or selection", () => {
 		const { document } = parseHTML(renderToStaticMarkup(<SettingsDialogBody onClose={() => {}} />));
 		const expected = [
+			["account", "Profile & account", "settings"],
 			["keys", "Providers", "key"],
 			["agent", "Agent", "bot"],
 			["appearance", "Appearance", "palette"],
@@ -64,8 +65,8 @@ describe("SettingsDialog (the designed surface, SSR)", () => {
 			["core-plugins", "Core plugins", "plug"],
 			["plugins", "Community plugins", "puzzle"],
 		];
-		assert.ok(document.querySelector('[data-testid="settings-nav"]')!.classList.contains("w-48"), "approved 192px sidebar leaves room for the icon and Community plugins label");
-		assert.ok(document.querySelector('[data-testid="settings-dialog"]')!.classList.contains("w-[960px]"), "dialog uses the approved wider reading surface");
+		assert.ok(document.querySelector('[data-testid="settings-nav"]')!.classList.contains("w-54"), "the 216px sidebar leaves room for the icon and Community plugins label");
+		assert.ok(document.querySelector('[data-testid="settings-dialog"]')!.classList.contains("w-[1000px]"), "dialog uses the approved wider reading surface");
 		const buttons = [...document.querySelectorAll('[data-testid="settings-nav"] button')];
 		assert.deepEqual(buttons.map(button => button.textContent), expected.map(([, label]) => label));
 		for (const [id, label, iconName] of expected) {
@@ -76,7 +77,7 @@ describe("SettingsDialog (the designed surface, SSR)", () => {
 			assert.equal(icons.length, 1);
 			const icon = icons[0]!;
 			assert.ok(icon.classList.contains(`lucide-${iconName}`), `${id}: agreed icon`);
-			assert.ok(icon.classList.contains("size-3.5"));
+			assert.ok(icon.classList.contains("size-4"));
 			assert.ok(icon.classList.contains("shrink-0"));
 			assert.equal(icon.getAttribute("aria-hidden"), "true");
 			assert.equal(icon.getAttribute("focusable"), "false");
@@ -85,15 +86,15 @@ describe("SettingsDialog (the designed surface, SSR)", () => {
 		}
 	});
 
-	it("the dialog frame: role=dialog + the ✕ + the six-section nav, Providers first and General last", () => {
+	it("the dialog frame: role=dialog + the ✕ + the seven-section nav, Account first, Providers selected, General last", () => {
 		const html = renderToStaticMarkup(<SettingsDialogBody onClose={() => {}} />);
 		assert.ok(html.includes('role="dialog"'));
 		assert.ok(html.includes('aria-modal="true"'));
 		assert.ok(html.includes('aria-label="Close settings"'));
-		for (const id of ["general", "keys", "agent", "appearance", "graph", "keyboard"]) {
+		for (const id of ["account", "general", "keys", "agent", "appearance", "graph", "keyboard"]) {
 			assert.ok(html.includes(`data-testid="settings-nav-${id}"`), id);
 		}
-		// Providers is the first landing section; internal keys deep links survive.
+		// Providers is the default landing section; internal keys deep links survive.
 		assert.ok(tagOf(html, "settings-nav-keys").includes('aria-current="true"'));
 		assert.ok(html.indexOf('data-testid="settings-nav-keys"') < html.indexOf('data-testid="settings-nav-general"'));
 		assert.ok(tagOf(html, "settings-nav-keyboard").includes('aria-current="false"'));

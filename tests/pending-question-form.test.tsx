@@ -22,6 +22,13 @@ function question(id: string, callId: string, text: string): LhMessage {
 	} }], stopReason: "toolUse", timestamp: 1 } as unknown as LhMessage;
 }
 
+// Only the answer rows: the dock also holds the drawing tools, which have
+// checked radios of their own. Compare DOM nodes with ===, never through
+// assert: printing a failed node comparison walks the whole document and
+// runs the process out of memory.
+const picked = (host: Element) => !!host.querySelector('[data-kbdrow][role="radio"][aria-checked="true"]');
+const dock = (host: Element) => host.querySelector('[data-testid="question-dock"]');
+
 // The same keyed-content boundary as Chat's DockOverlay. This exercises the
 // actual form state under synthetic DOM, not CSS layout or a live provider.
 for (const reusedId of [false, true]) {
@@ -37,12 +44,12 @@ for (const reusedId of [false, true]) {
 		try {
 			const old = question("old", "q1", "OLD question");
 			await render([old]);
-			const oldForm = host.querySelector('[data-testid="question-dock"]');
+			const oldForm = dock(host);
 			await act(async () => { host.querySelector<HTMLButtonElement>('[role="radio"]')!.click(); });
-			assert.ok(host.querySelector('[role="radio"][aria-checked="true"]'));
+			assert.ok(picked(host));
 			await render([old, question("new", reusedId ? "q1" : "q2", "NEW question")]);
-			assert.notEqual(host.querySelector('[data-testid="question-dock"]'), oldForm);
-			assert.equal(host.querySelector('[role="radio"][aria-checked="true"]'), null);
+			assert.ok(dock(host) && dock(host) !== oldForm, "a new question mounts a new form");
+			assert.equal(picked(host), false);
 			assert.match(host.textContent!, /NEW question/);
 			assert.doesNotMatch(host.textContent!, /OLD question/);
 		} finally { await act(async () => root.unmount()); host.remove(); }
@@ -75,10 +82,10 @@ test("live question validation → turn_end placeholder → canonical sync keeps
 		const { id: _savedId, ...message } = saved;
 		await event({ type: "message_start", message });
 		await event({ type: "message_end", message });
-		assert.equal(host.querySelector('[data-testid="question-dock"]'), null, "validation still gates the form");
+		assert.ok(!dock(host), "validation still gates the form");
 		await event({ type: "tool_execution_end", toolCallId: "q1", toolName: "quiz", isError: false,
 			result: { content: [{ type: "text", text: "Question posed" }], details: null } });
-		const form = host.querySelector('[data-testid="question-dock"]');
+		const form = dock(host);
 		assert.ok(form);
 		const occurrence = pendingQuestionOf(model.getState().nativeMessages)!;
 		await act(async () => {
@@ -89,11 +96,11 @@ test("live question validation → turn_end placeholder → canonical sync keeps
 		});
 		await event({ type: "turn_end", message, toolResults: [{ role: "toolResult", toolCallId: "q1", toolName: "quiz",
 			content: [{ type: "text", text: "Question posed" }], details: null, isError: false, timestamp: 1 }] });
-		assert.ok(host.querySelector('[data-testid="question-dock"]') === form, "placeholder must never unmount the form");
+		assert.ok(dock(host) === form, "placeholder must never unmount the form");
 		assert.deepEqual(pendingQuestionOf(model.getState().nativeMessages), occurrence, "exact native occurrence stays pending");
 		await act(async () => { model.setMessages([saved]); });
-		assert.ok(host.querySelector('[data-testid="question-dock"]') === form, "canonical save must not reset the form either");
-		assert.ok(host.querySelector('[role="radio"][aria-checked="true"]'));
+		assert.ok(dock(host) === form, "canonical save must not reset the form either");
+		assert.ok(picked(host));
 		assert.equal(host.querySelector('[data-testid="thinking-field"] [data-file-path-input]')!.textContent, "Keep my typed reasoning");
 		await act(async () => { host.querySelector('form')!.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })); });
 		assert.equal(submitted?.thinking, "Keep my typed reasoning", "the React form state, not only DOM text, survived");
@@ -121,12 +128,12 @@ test("saving a unique live question preserves its mounted form and selection", a
 	};
 	try {
 		await render([live]);
-		const form = host.querySelector('[data-testid="question-dock"]');
+		const form = dock(host);
 		await act(async () => { host.querySelector<HTMLButtonElement>('[role="radio"]')!.click(); });
 		// Append-only adoption can briefly retain the live copy beside the saved one.
 		await render([saved, live]);
 		await render([saved]);
-		assert.equal(host.querySelector('[data-testid="question-dock"]'), form);
-		assert.ok(host.querySelector('[role="radio"][aria-checked="true"]'));
+		assert.ok(form && dock(host) === form);
+		assert.ok(picked(host));
 	} finally { await act(async () => root.unmount()); host.remove(); }
 });
