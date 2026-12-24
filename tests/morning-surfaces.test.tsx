@@ -30,6 +30,7 @@ let videos: FakeVideo[] = [];
 let sheetInk: object | null = {};
 let root: Root | null = null;
 let uploads = 0;
+let frame: ((now: number) => void) | null = null;
 
 const pen = () => new Proxy({}, { get: () => () => {}, set: () => true });
 /** A WebGL context that accepts everything and counts texture uploads. */
@@ -51,7 +52,7 @@ beforeEach(() => {
 	const fakes: Record<string, unknown> = {
 		window, self: window, document, HTMLElement: window.HTMLElement, HTMLVideoElement: FakeVideo, HTMLImageElement: FakeImage, Image: FakeImage,
 		ResizeObserver: Observer, MutationObserver: Observer, IntersectionObserver: undefined, IS_REACT_ACT_ENVIRONMENT: true,
-		getComputedStyle: () => ({ getPropertyValue: () => "#ffffff" }), requestAnimationFrame: () => 1, cancelAnimationFrame: () => {},
+		getComputedStyle: () => ({ getPropertyValue: () => "#ffffff" }), requestAnimationFrame: (next: (now: number) => void) => { frame = next; return 1; }, cancelAnimationFrame: () => {},
 	};
 	for (const [name, value] of Object.entries(fakes)) set(name, value);
 });
@@ -78,6 +79,20 @@ describe("the ASCII landscape renderer", () => {
 		assert.equal(videos[0]!.src, "/a.mp4", "the clip on screen stays until the next one loads");
 		videos[2]!.dispatchEvent(new Event("loadeddata"));
 		assert.equal(videos[0]!.calls.at(-1), "pause");
+		assert.equal(videos[0]!.src, "/a.mp4", "the leaving clip is still drawn while it wipes away");
+		for (let now = 100; now < 3000; now += 60) frame!(now);
+		assert.equal(videos[0]!.src, "", "and is dropped after the wipe");
+		assert.equal(videos[2]!.src, "/c.mp4");
+		art.dispose();
+	});
+
+	it("drops the old clip at once when scenes change without a wipe", () => {
+		const { art } = renderer();
+		art.show(scene("a"), true, false);
+		videos[0]!.dispatchEvent(new Event("loadeddata"));
+		art.show(scene("b"), true, false);
+		videos[1]!.dispatchEvent(new Event("loadeddata"));
+		assert.equal(videos[0]!.src, "");
 		art.dispose();
 	});
 
@@ -118,6 +133,14 @@ describe("recent sessions", () => {
 		await act(async () => replies.at(-1)!(answer({ chats: [chat("new")] })));
 		await act(async () => replies[0]!(answer({ chats: [chat("old")] })));
 		assert.deepEqual(titles(), ["new"]);
+	});
+
+	it("an older answer still counts when the newer request failed", async () => {
+		await mount();
+		await act(async () => reopen());
+		await act(async () => replies.at(-1)!(answer({ error: "unavailable" }, false)));
+		await act(async () => replies.at(-2)!(answer({ chats: [chat("older")] })));
+		assert.deepEqual(titles(), ["older"]);
 	});
 
 	it("a failed refresh keeps the list on screen", async () => {

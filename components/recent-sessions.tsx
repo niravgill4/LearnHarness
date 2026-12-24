@@ -25,15 +25,18 @@ function sessionState(chat: ChatListItem): string {
  *  full, searchable list; this is the way back into the last few. */
 export function RecentSessions({ limit = 4 }: { limit?: number }) {
 	const [chats, setChats] = useState<ChatListItem[] | null>(null);
-	const latest = useRef(0);
-	// Only the newest request may set the list, and a failed one keeps it.
+	const asked = useRef(0);
+	const applied = useRef(0);
+	// Answers never go back in time, and a failed one keeps the list.
 	const read = useCallback(() => {
-		const request = ++latest.current;
+		const request = ++asked.current;
 		fetch("/api/chats", { cache: "no-store" })
 			.then(async (res) => {
 				if (!res.ok) return;
 				const body = (await res.json()) as { chats: ChatListItem[] };
-				if (request === latest.current) setChats(body.chats ?? []);
+				if (request < applied.current) return;
+				applied.current = request;
+				setChats(body.chats ?? []);
 			})
 			.catch(() => { /* The list on screen stays. */ });
 	}, []);

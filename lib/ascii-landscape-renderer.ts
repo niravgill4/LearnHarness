@@ -152,7 +152,10 @@ export class AsciiLandscapeRenderer {
 			picture.ready = true;
 			this.shown = picture;
 			const changed = before && before.scene.id !== scene.id;
-			this.previous = changed && animate ? before : null;
+			const leaving = changed && animate ? before : null;
+			// Only the scene still wiping away is needed; the rest can go.
+			for (const old of new Set([before, this.previous])) if (old !== leaving) release(old);
+			this.previous = leaving;
 			this.wipe = this.previous ? 0 : 1;
 			if (!animate) this.intro = 1;
 			if (this.previous) this.pointer = this.target;
@@ -259,7 +262,7 @@ export class AsciiLandscapeRenderer {
 		this.intro = Math.min(1, this.intro + step / 900);
 		this.pointer = [this.pointer[0] + (this.target[0] - this.pointer[0]) * 0.22, this.pointer[1] + (this.target[1] - this.pointer[1]) * 0.22];
 		this.glow += (this.glowTarget - this.glow) * 0.14;
-		if (this.wipe === 1) this.previous = null;
+		if (this.wipe === 1) { release(this.previous); this.previous = null; }
 		this.draw();
 		if (this.running || this.wipe < 1 || this.intro < 1 || this.glowTarget || this.glow > 0.01) this.wake();
 		else this.last = 0;
