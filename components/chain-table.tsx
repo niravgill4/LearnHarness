@@ -71,6 +71,7 @@ import type { GraphChain, GraphNode, SourceDirectory, SourceEntry, SourceFolder,
 import { EditableSourceName, SourceDragRow, sourceNameMatches, SourceFolderTree, type OrganizationChange } from "./source-folder-tree";
 import { chainRow, useChainNavigation } from "./chain-navigation";
 import { useServerEvent, useServerResync } from "./server-events";
+import { AsciiLandscape } from "@/components/ascii-landscape";
 import { TopBar } from "@/components/top-bar";
 import { InteractionLayerOwner, useInteractionLayer } from "./interaction-layers";
 import { DeleteSourceDialog } from "@/components/delete-source-dialog";
@@ -101,6 +102,8 @@ interface ClusterGroup {
 /** The table's pure body — exported for SSR pins (the render-suite
  *  discipline). All state (query, sort, selection, expansion) arrives
  *  via props; the overlay wrapper below owns it. */
+const chainsEdge = (width: number) => [90, 0, 0, Math.min(1000, width * 0.8)] as const;
+
 export function ChainTableBody({
 	nodes,
 	chains: storedChains,
@@ -317,14 +320,15 @@ export function ChainTableBody({
 			    chain table names nothing, so its bar carries counts + search +
 			    close only. Search + close carve out with lh-no-drag (the mask
 			    law: later in the DOM). */}
+			<div className="chains-art" aria-hidden="true"><AsciiLandscape edge={chainsEdge} focus={0.55} /></div>
 			<TopBar sidebarToggle={!pickerChrome}>
-				<span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+				<span className="chains-count min-w-0 flex-1 truncate">
 					{chains.length} {chains.length === 1 ? "chain" : "chains"} · {nodes.length} {nodes.length === 1 ? "node" : "nodes"}
 				</span>
 				{onOrganizationChange && <button type="button" aria-label="Add folder" data-testid="add-source-folder"
-					onClick={() => setCreatingFolder(true)} className="lh-no-drag rounded-lg p-2 text-muted-foreground hover:bg-accent"><FolderPlusIcon className="size-4" /></button>}
+					onClick={() => setCreatingFolder(true)} className="lh-no-drag lh-tool"><FolderPlusIcon className="size-4" /></button>}
 				<div className="relative shrink-0">
-					<SearchIcon className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+					<SearchIcon className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
 					<input
 						ref={searchRef}
 						value={query}
@@ -333,7 +337,7 @@ export function ChainTableBody({
 						placeholder="Search nodes…"
 						aria-label="Search nodes"
 						spellCheck={false}
-						className="lh-no-drag h-8 w-56 rounded-lg border bg-background pl-8 pr-3 text-xs outline-none placeholder:text-muted-foreground focus:border-ring"
+						className="lh-no-drag h-10 w-60 max-w-[44vw] rounded-full border border-border bg-popover pl-10 pr-4 text-sm outline-none placeholder:text-muted-foreground focus:border-ring"
 					/>
 				</div>
 			<button
@@ -341,7 +345,7 @@ export function ChainTableBody({
 					data-testid="chain-table-close"
 					onClick={onClose}
 					aria-label="Close chains"
-					className="lh-no-drag flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-card/80 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+					className="lh-no-drag lh-tool"
 				>
 					<XIcon className="size-4" />
 				</button>
@@ -438,13 +442,13 @@ export function ChainTableBody({
 								/>
 								<Expander open={open} onClick={() => toggleCluster(group.key)} testid={`cluster-toggle-${group.key}`} label={`Expand cluster ${group.label ?? "unlabeled"}`} />
 								<button type="button" data-source-icon data-testid={`source-icon-${group.key}`} aria-expanded={open} aria-label={`Expand source ${group.label ?? "unlabeled"}`}
-									onClick={() => toggleCluster(group.key)} className={`flex h-5 w-3.5 shrink-0 items-center justify-center rounded ${empty ? "text-muted-foreground/60" : "text-muted-foreground"} transition-colors hover:bg-accent hover:text-foreground`}>
+									onClick={() => toggleCluster(group.key)} className={`flex h-5 w-3.5 shrink-0 items-center justify-center rounded ${empty ? "text-muted-foreground" : "text-foreground"} transition-colors hover:bg-accent hover:text-foreground`}>
 									{open ? <BookOpenIcon className="size-3.5 shrink-0" /> : <BookIcon className="size-3.5 shrink-0" />}
 								</button>
 								{onOrganizationChange && group.birth && group.kind !== null
 									? <EditableSourceName name={group.label ?? ""} muted={empty} onSave={(name) => onOrganizationChange({ action: "rename-source", id: group.birth!, name })} />
-									: <span className={`min-w-0 flex-1 truncate text-sm font-medium${empty ? " text-muted-foreground/60" : ""}`}>{group.label ?? <span className="text-muted-foreground/60">unlabeled</span>}</span>}
-								{group.kind === "notes" && <span className="text-[11px] uppercase tracking-widest text-muted-foreground/60">notes</span>}
+									: <span className={`min-w-0 flex-1 truncate text-[15px] font-medium${empty ? " text-muted-foreground" : ""}`}>{group.label ?? <span className="text-muted-foreground">unlabeled</span>}</span>}
+								{group.kind === "notes" && <span className="text-xs text-muted-foreground">notes</span>}
 								<TreeCell widthClassName="w-14" align="right" className="text-xs tabular-nums text-muted-foreground">
 									{group.nodeIds.length}
 								</TreeCell>
@@ -495,7 +499,7 @@ export function ChainTableBody({
 												    (white), not the old dim gray. A lonely chip reads
 												    as a standalone proposition (no glyphs at all);
 												    the row's aria-label keeps the plain-text form. */}
-												<span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-0.5 gap-y-1 text-[13px] leading-tight">
+												<span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-0.5 gap-y-1.5 text-sm leading-tight">
 													{memberIds.map((id, i) => {
 														const isConclusion = i === memberIds.length - 1;
 														return (
@@ -515,7 +519,7 @@ export function ChainTableBody({
 																))}
 																<span
 																	data-testid={`prop-chip-${id}`}
-																	className="rounded border border-border/70 bg-muted/30 px-1.5 py-0.5"
+																	className="rounded-lg border border-border bg-background px-2.5 py-1"
 																>
 																	{nameOf(id)}
 																</span>
@@ -817,7 +821,7 @@ export function ChainTableOverlay({
 			<div
 				ref={rootRef}
 				data-testid="chain-table-overlay"
-				className="absolute inset-0 z-40 flex flex-col bg-background/80 backdrop-blur-sm"
+				className="absolute inset-0 z-40 flex flex-col bg-background"
 				style={registerInteraction ? { zIndex: 100 + layer.order } : undefined}
 			>
 				{directoryFailure && <p role="alert" className="px-3 py-1 text-xs text-error">{directoryFailure}</p>}

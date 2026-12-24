@@ -60,11 +60,11 @@ export function PhaseDivider({ phase, nodeCount }: { phase: Phase3; nodeCount?: 
 			: CHIP_LABEL[phase];
 	return (
 		<div className="my-6 flex w-full items-center gap-3" data-testid={`phase-divider-${phase}`}>
-			<span className="h-px flex-1 bg-white/10" aria-hidden />
+			<span className="h-px flex-1 bg-border" aria-hidden />
 			<span className="rounded-full px-3 py-1 text-xs font-medium text-muted-foreground">
 				{label}
 			</span>
-			<span className="h-px flex-1 bg-white/10" aria-hidden />
+			<span className="h-px flex-1 bg-border" aria-hidden />
 		</div>
 	);
 }

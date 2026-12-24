@@ -370,7 +370,7 @@ try {
     const cards = await page.$$('[data-testid="plugin-question-answered"]'); assert.equal(cards.length, index + 1);
     const card = cards[index], block = await card.$('[data-testid="your-thinking"]'); assert.ok(block);
     const trigger = await block.$('[data-testid="your-thinking-trigger"]');
-    assert.equal(await trigger.evaluate(node => node.textContent.trim()), "YOUR THINKING");
+    assert.equal(await trigger.evaluate(node => node.textContent.trim()), "Your thinking");
     assert.equal(await trigger.evaluate(node => node.getAttribute("aria-expanded")), "false", "Answer thinking defaults closed");
     assert.equal(await block.evaluate(node => node.classList.contains("bg-card")), false, "inCard thinking has no separate background band");
     assert.equal(await block.$(".lh-prose"), null);
@@ -379,7 +379,7 @@ try {
     else {
       assert.equal(readings.length, index);
       const reading = readings.at(-1);
-      assert.equal(await reading.evaluate(node => node.querySelector("button").textContent.trim()), "YOUR THINKING");
+      assert.equal(await reading.evaluate(node => node.querySelector("button").textContent.trim()), "Your thinking");
       assert.equal(await reading.evaluate(node => node.querySelector("button").getAttribute("aria-expanded")), "true", "Reading thinking defaults open");
       assert.equal(await reading.$eval(".lh-prose", node => node.textContent), readingText);
       assert.equal(await card.evaluate((node, preceding) => node.previousElementSibling === preceding && !node.contains(preceding), reading), true, "Reading thinking sits above/outside the answered card");

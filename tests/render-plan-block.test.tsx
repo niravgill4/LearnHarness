@@ -46,10 +46,10 @@ describe("plan block layout (pure)", () => {
 		// Text-first sizing (owner, plan-hug round 2026-10-07): these short
 		// titles hug to the minimum — no more fixed 160px slabs.
 		const W = nodeWidth(wrapTitle("Alpha node"));
-		assert.equal(W, NODE_W_MIN); // est ≈ 50 → floored at the min
-		// All three short titles floor — the extent is the floor itself.
-		assert.equal(nodeWidth(wrapTitle("Gamma node")), NODE_W_MIN); // est ≈ 59.9
-		assert.equal(layout.width, NODE_W_MIN);
+		assert.equal(W, NODE_W_MIN); // est ≈ 64 → floored at the min
+		// The widest title sets the extent.
+		assert.equal(nodeWidth(wrapTitle("Gamma node")), 108); // est ≈ 75.8 + 2×16
+		assert.equal(layout.width, 108);
 		assert.equal(layout.height, 3 * NODE_H + 2 * 48);
 		assert.equal(layout.nodeW.get("a"), W);
 	});
@@ -132,12 +132,12 @@ describe("plan block layout (pure)", () => {
 		// Short titles floor at the min; wide ones size to the widest line.
 		// Per-char-CLASS estimate (owner follow-up: the flat px/char rate
 		// overshot the rendered width — invisible slack beside the text).
-		assert.equal(nodeWidth(["supercalifragilistic"]), 117); // est ≈ 85 + 2×16
-		assert.equal(nodeWidth(wrapTitle("Symmetry and orthogonal complements")), 149);
+		assert.equal(nodeWidth(["supercalifragilistic"]), 139); // est ≈ 106 + 2×16
+		assert.equal(nodeWidth(wrapTitle("Symmetry and orthogonal complements")), 179);
 		// The hug is symmetric padding — 16 a side, the SAME as the vertical
-		// (44−12)/2 — and never below the floor.
+		// (50−16)/2, near enough — and never below the floor.
 		assert.ok(nodeWidth(["a"]) === NODE_W_MIN);
-		assert.ok(Math.abs(estimateLineWidth("The normal-form ladder") - 106.3) < 0.5);
+		assert.ok(Math.abs(estimateLineWidth("The normal-form ladder") - 133) < 0.5);
 	});
 });
 
@@ -169,21 +169,21 @@ describe("plan block render", () => {
 		// Lines + outlines at the app's standard 1px border weight (owner,
 		// 2026-09-26; was 1.5).
 		assert.match(html, /<rect[^>]*stroke-width="1"/);
-		assert.match(html, /max-width:143\.36px/); // (96+16) × 1.28 — boxes hug now
+		assert.match(html, /max-width:137\.8/); // (96+16) × 16/13 — boxes hug now
 		// Centered text (owner, plan-hug round 2026-10-07): every title line
 		// anchors to its box's midline — the old x=12 left inset is gone.
 		assert.match(html, /<text[^>]*x="48"[^>]*text-anchor="middle"/); // 96/2
-		assert.ok(!/x="12"/.test(html), "no left-inset text");
+		assert.ok(!/ x="12"/.test(html), "no left-inset text");
 		// The in-chat block speaks the dock language (owner, 2026-10-07):
 		// lighter-background boxes like the composer shells — with the strong
 		// line ink outlines (white in dark; owner follow-up: gray fill good,
 		// box edges stay white).
 		assert.match(html, /<rect[^>]*class="fill-card stroke-line-strong"/);
 		assert.ok(!/stroke-white|fill-white/.test(html), "no hardcoded white ink");
-		// Two stacked nodes: 2*NODE_H + GAP_Y = 136 extent + GRAPH_PAD on
+		// Two stacked nodes: 2*NODE_H + GAP_Y = 148 extent + GRAPH_PAD on
 		// every side (strokes/glow never clip at the edges). The width
 		// rides the hug now: 96-min boxes, not the old 160 slabs.
-		assert.match(html, /viewBox="-8 -8 112 152"/);
+		assert.match(html, /viewBox="-8 -8 112 164"/);
 		// Snapshot statuses render as carried.
 		assert.match(html, /data-testid="plan-node-a" data-status="visited"/);
 		assert.match(html, /data-testid="plan-node-b" data-status="upcoming"/);
@@ -234,12 +234,12 @@ describe("plan popup (live derivation)", () => {
 		assert.match(html, /data-testid="plan-node-c" data-status="upcoming"/);
 		// The current node is the glow target: a faint yellow fill, blurred
 		// so it bleeds over the edges — static, no pulse (owner, round 6).
-		assert.match(html, /fill-yellow-400\/25/);
+		assert.match(html, /fill-lh-accent\/25/);
 		assert.match(html, /feGaussianBlur/);
 		assert.doesNotMatch(html, /animate-pulse/);
 		// Arrows into not-yet-visited nodes are grayed out (owner, round 6).
 		assert.match(html, /marker-end="url\(#.*-dim\)"/);
-		assert.match(html, /live — statuses derive from your check outcomes/);
+		assert.match(html, /It updates as you answer/);
 		// No top-left flash: at static render settled=false, so the diagram
 		// wrapper paints at opacity 0 — the fit runs in an effect AFTER the
 		// first paint and the chart would otherwise flash at the initial

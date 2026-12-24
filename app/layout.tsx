@@ -14,8 +14,9 @@ import "./practice-drawing.css";
 import "./notebook.css";
 import "./teach-setup.css";
 import "./reading-pace.css";
+import "./workspace.css";
 
-// Inter is the locally bundled interface face (globals.css). Existing reading
+// Figtree is the locally bundled interface face (globals.css). Existing reading
 // and code font choices stay available without build-time network downloads.
 const ui = localFont({ src: "../public/fonts/jetbrains-mono-variable.woff2", weight: "100 800", variable: "--font-jetbrains", display: "swap", preload: false });
 const prose = localFont({ src: "../public/fonts/source-sans-variable.woff2", weight: "200 900", variable: "--font-sans3", display: "swap", preload: false });
@@ -31,7 +32,7 @@ export const viewport: Viewport = {
 	maximumScale: 1,
 	userScalable: false,
 	viewportFit: "cover",
-	themeColor: "#1a1a1e",
+	themeColor: "#e6efe7",
 	interactiveWidget: "resizes-content",
 };
 
@@ -49,7 +50,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 			style={vars as React.CSSProperties}
 			suppressHydrationWarning
 		>
-			<head><link rel="preload" href="/fonts/inter-variable.woff2" as="font" type="font/woff2" crossOrigin="anonymous" /></head>
+			<head><link rel="preload" href="/fonts/figtree-variable.woff2" as="font" type="font/woff2" crossOrigin="anonymous" /></head>
             <body className="h-full h-dvh overflow-hidden antialiased overscroll-none">
 			{/* The notification channel rides OUTSIDE everything: sidebar, dock,
 				 and pages all subscribe as the polls retire (push S3, 2026-10-02). */}

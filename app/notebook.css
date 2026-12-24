@@ -102,17 +102,17 @@
 	margin: 0;
 }
 .nb-header button {
-	font-size: 12px;
+	font-size:13px;
 }
 .nb-save {
 	margin-left: auto;
-	font-size: 11px;
+	font-size:13px;
 	color: var(--muted-foreground);
 }
 .nb-error {
 	padding: 10px 20px;
 	background: color-mix(in srgb, var(--destructive) 12%, var(--background));
-	font-size: 12px;
+	font-size:13px;
 	display: flex;
 	gap: 12px;
 	align-items: center;
@@ -154,7 +154,7 @@
 	min-width: 0;
 	flex-direction: column;
 	gap: 7px;
-	font-size: 11px;
+	font-size:13px;
 	color: var(--muted-foreground);
 }
 .nb-library select {
@@ -167,7 +167,7 @@
 	padding: 0 12px 14px;
 }
 .nb-small-actions button {
-	font-size: 10px;
+	font-size:13px;
 	color: var(--muted-foreground);
 }
 .nb-search {
@@ -182,14 +182,14 @@
 }
 .nb-search input {
 	width: 100%;
-	font-size: 12px !important;
+	font-size:13px !important;
 }
 .nb-page-heading {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	padding: 0 14px;
-	font-size: 12px;
+	font-size:13px;
 	color: var(--muted-foreground);
 }
 .nb-pages {
@@ -219,7 +219,7 @@
 	overflow-wrap: anywhere;
 }
 .nb-pages span {
-	font-size: 11px;
+	font-size:13px;
 	color: var(--muted-foreground);
 	line-height: 1.5;
 	text-overflow: ellipsis;
@@ -229,19 +229,19 @@
 	overflow: hidden;
 }
 .nb-pages time {
-	font-size: 10px;
+	font-size:13px;
 	color: var(--muted-foreground);
 	margin-top: 5px;
 }
 .nb-muted {
 	padding: 14px;
-	font-size: 12px;
+	font-size:13px;
 	color: var(--muted-foreground);
 }
 .nb-page-settings {
 	border-top: 1px solid var(--border);
 	padding: 14px;
-	font-size: 11px;
+	font-size:13px;
 }
 .nb-page-settings summary {
 	cursor: pointer;
@@ -254,7 +254,7 @@
 	margin-top: 10px;
 }
 .nb-page-settings button {
-	font-size: 11px;
+	font-size:13px;
 }
 .nb-workspace {
 	display: flex;
@@ -290,7 +290,7 @@
 	max-width: 220px;
 	overflow: hidden;
 	text-overflow: ellipsis;
-	font-size: 12px;
+	font-size:13px;
 	padding: 12px 20px;
 	color: var(--muted-foreground);
 }
@@ -299,7 +299,7 @@
 	color: var(--foreground);
 }
 .nb-section-menu {
-	font-size: 11px;
+	font-size:13px;
 	position: relative;
 	padding: 8px 0;
 }
@@ -390,7 +390,7 @@
 	}
 }
 .nb-tools button {
-	font-size: 12px;
+	font-size:13px;
 	padding: 6px 8px;
 }
 .nb-tool-group {
@@ -408,7 +408,7 @@
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	font-size: 10px;
+	font-size:13px;
 	color: var(--muted-foreground);
 }
 .nb-tools input[type="range"] {
@@ -424,7 +424,7 @@
 }
 .nb-tools select {
 	padding: 6px;
-	font-size: 11px;
+	font-size:13px;
 }
 .nb-paper-control {
 	margin-left: auto;
@@ -588,7 +588,7 @@
 	background: #edf3ef;
 	border-radius: 5px;
 	color: #345345;
-	font-size: 12px;
+	font-size:13px;
 	height: 32px;
 }
 .nb-block-handle button {
@@ -620,7 +620,7 @@
 	justify-content: space-between;
 	gap: 12px;
 	padding: 9px 18px;
-	font-size: 10px;
+	font-size:13px;
 	color: var(--muted-foreground);
 	background: var(--background);
 	border-top: 1px solid var(--border);
@@ -706,14 +706,14 @@
 		gap: 7px;
 	}
 	.nb-save {
-		font-size: 9px;
+		font-size:13px;
 		max-width: 125px;
 	}
 	.nb-header > button {
 		padding: 5px;
 	}
 	.nb-footer {
-		font-size: 9px;
+		font-size:13px;
 		flex-wrap: wrap;
 	}
 	.nb-tools {
@@ -721,7 +721,7 @@
 		padding: 6px;
 	}
 	.nb-tools button {
-		font-size: 11px;
+		font-size:13px;
 	}
 	.nb-tools input[type="range"] {
 		width: 50px;
@@ -803,7 +803,7 @@
 	.nb-close-navigation {
 		display: inline-flex !important;
 		align-self: flex-end;
-		font-size: 12px;
+		font-size:13px;
 		margin: 4px 8px;
 	}
 }
@@ -833,7 +833,7 @@
 	letter-spacing: -0.4px;
 }
 .nb-save {
-	font-size: 10px;
+	font-size:13px;
 }
 .nb-actions-menu {
 	position: relative;
@@ -869,7 +869,7 @@
 }
 .nb-actions-menu button {
 	justify-content: flex-start !important;
-	font-size: 12px !important;
+	font-size:13px !important;
 	padding: 10px !important;
 }
 .nb-navigation {
@@ -881,7 +881,7 @@
 	padding: 18px 14px 6px;
 }
 .nb-library select {
-	font-size: 12px;
+	font-size:13px;
 	font-weight: 550;
 	border-color: transparent;
 	background: transparent;
@@ -897,7 +897,7 @@
 }
 .nb-small-actions button {
 	min-height: 30px;
-	font-size: 10px;
+	font-size:13px;
 }
 .nb-search {
 	border-color: transparent;
@@ -917,14 +917,14 @@
 	border-color: color-mix(in srgb, var(--foreground) 12%, transparent);
 }
 .nb-pages strong {
-	font-size: 12px;
+	font-size:13px;
 	letter-spacing: -0.1px;
 }
 .nb-pages span {
-	font-size: 10px;
+	font-size:13px;
 }
 .nb-pages time {
-	font-size: 9px;
+	font-size:13px;
 	margin-top: 3px;
 }
 .nb-workspace {
@@ -951,7 +951,7 @@
 	max-width: 180px;
 	padding: 7px 14px;
 	min-height: 32px;
-	font-size: 11px;
+	font-size:13px;
 	gap: 7px;
 }
 .nb-sections [role="tab"]:before {
@@ -981,16 +981,16 @@
 	flex: 1;
 	min-height: 0;
 	overflow: hidden;
-	--paper-bg: #fafbf9;
-	--paper-ink: #253e34;
+	--paper-bg: #ffffff;
+	--paper-ink: #13231a;
 	--paper-line: #8caaa323;
-	--paper-muted: #6f8077;
+	--paper-muted: #5c6f64;
 }
 .nb-canvas-shell.tone-dark {
-	--paper-bg: color-mix(in srgb, var(--background) 96%, var(--foreground));
+	--paper-bg: #151d18;
 	--paper-ink: #e0e8e3;
 	--paper-line: #c4dbd51a;
-	--paper-muted: #83968b;
+	--paper-muted: #93a69b;
 }
 .nb-viewport {
 	position: absolute;
@@ -1132,7 +1132,7 @@
 	border-radius: 10px;
 	min-height: 38px;
 	padding: 7px 9px;
-	font-size: 11px;
+	font-size:13px;
 	-webkit-user-select: none !important;
 	user-select: none !important;
 	-webkit-touch-callout: none !important;
@@ -1144,7 +1144,7 @@
 	gap: 6px;
 	padding: 7px 11px;
 	border-radius: 10px;
-	font-size: 11px;
+	font-size:13px;
 	font-weight: 500;
 	background: color-mix(in srgb, var(--accent) 75%, transparent);
 	color: var(--foreground);
@@ -1203,8 +1203,8 @@
 	bottom: max(90px, calc(env(safe-area-inset-bottom) + 80px)) !important;
 	z-index: 50 !important;
 }
-.nb-note-row{position:relative}.nb-pages .nb-note-row>button:first-child{padding-bottom:44px}.nb-pages button.nb-note-practice{position:absolute;bottom:8px;right:8px;width:auto;min-height:30px;margin:0;padding:5px 10px;display:inline-flex;flex-direction:row;border:1px solid var(--border);background:var(--card);color:var(--foreground);font-size:11px}
-.nb-practice-current{border:1px solid var(--border);font-size:12px!important}
+.nb-note-row{position:relative}.nb-pages .nb-note-row>button:first-child{padding-bottom:44px}.nb-pages button.nb-note-practice{position:absolute;bottom:8px;right:8px;width:auto;min-height:30px;margin:0;padding:5px 10px;display:inline-flex;flex-direction:row;border:1px solid var(--border);background:var(--card);color:var(--foreground);font-size:13px}
+.nb-practice-current{border:1px solid var(--border);font-size:13px!important}
 .nb-practice-dialog{position:fixed;inset:0;margin:auto;width:min(440px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;border:1px solid var(--border);border-radius:20px;padding:26px;background:var(--card);color:var(--foreground);box-shadow:0 25px 90px #0006}.nb-practice-dialog::backdrop{background:#0008}.nb-practice-dialog h2{font-size:21px;font-weight:550;letter-spacing:-.5px}.nb-practice-dialog p{font-size:13px;color:var(--muted-foreground);line-height:1.65;margin:12px 0}.nb-practice-dialog label{display:flex;align-items:center;justify-content:space-between;gap:15px;margin:20px 0;font-size:13px}.nb-practice-dialog>div{display:flex;justify-content:flex-end;gap:10px;margin-top:22px}.nb-practice-dialog>div button:last-child{background:var(--foreground);color:var(--background)}.nb-practice-dialog [role=alert]{color:var(--destructive)}
 .nb-tool-group {
 	gap: 2px;
@@ -1229,11 +1229,11 @@
 }
 .nb-tools label {
 	gap: 5px;
-	font-size: 10px;
+	font-size:13px;
 	white-space: nowrap;
 }
 .nb-hand-hint {
-	font-size: 11px;
+	font-size:13px;
 	padding: 0 9px;
 	color: var(--muted-foreground);
 }
@@ -1249,7 +1249,7 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	font-size: 11px;
+	font-size:13px;
 	gap: 6px;
 	white-space: nowrap;
 }
@@ -1292,7 +1292,7 @@
 	margin: 0;
 }
 .nb-tools select {
-	font-size: 12px;
+	font-size:13px;
 	max-width: 110px;
 }
 .nb-view-controls {
@@ -1318,7 +1318,7 @@
 .nb-view-controls output {
 	min-width: 43px;
 	text-align: center;
-	font-size: 10px;
+	font-size:13px;
 	color: var(--muted-foreground);
 }
 .nb-view-controls > span {
@@ -1328,7 +1328,7 @@
 	margin: 0 3px;
 }
 .nb-footer {
-	font-size: 9px;
+	font-size:13px;
 	padding: 7px 15px;
 	border-color: color-mix(in srgb, var(--border) 60%, transparent);
 }
@@ -1469,7 +1469,7 @@
 }
 .nb-library-menu {
 	margin: 0 15px 12px;
-	font-size: 10px;
+	font-size:13px;
 	color: var(--muted-foreground);
 }
 

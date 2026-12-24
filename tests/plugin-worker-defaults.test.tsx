@@ -58,7 +58,7 @@ it("registered renderers override native plugin dispatch/result bodies; disable 
 			assert.equal(document.querySelector("details"), null, "elaborate/unframed custom results are not nested inside collapsed results");
 			assert.ok(surface.querySelector('[data-testid="custom-rich-body"]'));
 			assert.equal(surface.querySelector('[data-testid="plugin-worker-header"]')!.textContent, `check_sources_${presentation} succeeded`);
-			assert.equal(surface.className.includes("border"), presentation === "card");
+			assert.equal(surface.className.includes("lh-card"), presentation === "card");
 			assert.match(document.querySelector('[role="alert"]')!.textContent!, /Formatter unavailable/);
 		}
 		await render(<PluginWorkerCard result={result} toolCallId="original-call" />);

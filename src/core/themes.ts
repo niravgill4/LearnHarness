@@ -129,8 +129,10 @@ function builtin(name: string, mode: ThemeMode, c: ThemeColors): Theme {
 	return { id: themeIdFromName(name), name, mode, colors: c, builtin: true };
 }
 
-/** The presets, in grid order. Default = the app's original dark palette
- *  (app/globals.css carries it as literals; tests pin the two equal).
+/** The presets, in grid order. Default = Morning, the light paper-and-green
+ *  palette (app/globals.css carries it as literals; tests pin the two equal);
+ *  Evening is the same design after dark, and Graphite is the dark palette
+ *  Default used before Morning.
  *  Catppuccin: base/surface0/surface1, mauve accent, lavender/pink/peach
  *  emphasis; Latte takes mantle/surface0 instead, because surface0 on a
  *  light page reads as a heavy gray slab, and Frappé's bold is flamingo
@@ -145,14 +147,24 @@ export const BUILTIN_THEMES: readonly Theme[] = [
 	{
 		id: DEFAULT_THEME_ID,
 		name: "Default",
-		mode: "dark",
+		mode: "light",
 		builtin: true,
 		colors: {
-			background: "#1a1a1e", surface: "#24242a", border: "#3b3b43", text: "#f2f1f5", textMuted: "#b0adbd",
-			accent: "#007aff", bold: "#f2f1f5", italic: "#f2f1f5", code: "#f2f1f5",
-			error: "#ff453a", success: "#34c759", warning: "#ff9f0a",
+			background: "#ffffff", surface: "#f1f6f1", border: "#dde6de", text: "#13231a", textMuted: "#52635a",
+			accent: "#14744a", bold: "#13231a", italic: "#13231a", code: "#13231a",
+			error: "#b23a26", success: "#14744a", warning: "#8a5a08",
 		},
 	},
+	builtin("Evening", "dark", {
+		background: "#131a16", surface: "#1c2520", border: "#2c3831", text: "#edf3ee", textMuted: "#a3b2a8",
+		accent: "#7fd3a3", bold: "#edf3ee", italic: "#edf3ee", code: "#edf3ee",
+		error: "#ff9a86", success: "#7fd3a3", warning: "#f0c069",
+	}),
+	builtin("Graphite", "dark", {
+		background: "#1a1a1e", surface: "#24242a", border: "#3b3b43", text: "#f2f1f5", textMuted: "#b0adbd",
+		accent: "#4a9eff", bold: "#f2f1f5", italic: "#f2f1f5", code: "#f2f1f5",
+		error: "#ff453a", success: "#34c759", warning: "#ff9f0a",
+	}),
 	builtin("Catppuccin Latte", "light", {
 		background: "#eff1f5", surface: "#e6e9ef", border: "#ccd0da", text: "#4c4f69", textMuted: "#6c6f85",
 		accent: "#8839ef", bold: "#7287fd", italic: "#ea76cb", code: "#fe640b",
@@ -205,7 +217,7 @@ export const BUILTIN_THEMES: readonly Theme[] = [
 	}),
 ];
 
-/** The app's original dark palette, and the fallback for a missing id. */
+/** Morning, and the fallback for a missing id. */
 export const DEFAULT_THEME: Theme = BUILTIN_THEMES[0]!;
 
 /** Preset ids are reserved: imports never take them, DELETE refuses them. */
@@ -248,10 +260,32 @@ export function shiftHex(hex: string, add: number): string {
  *  darker on light (#1c1c1c → #2a2a2a, the original hand-picked hover). */
 const HOVER_STEP = 14;
 
+/** WCAG relative luminance of a #rgb / #rrggbb color. */
+function luminance(hex: string): number {
+	const full = shiftHex(hex, 0);
+	return [0.2126, 0.7152, 0.0722].reduce((sum, weight, i) => {
+		const c = parseInt(full.slice(1 + i * 2, 3 + i * 2), 16) / 255;
+		return sum + weight * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+	}, 0);
+}
+
+/** The ink for labels sitting ON `fill`: the theme's own page or text color
+ *  when it reads (4.5:1), else plain white or near-black. */
+export function inkOn(fill: string, candidates: readonly string[]): string {
+	const base = luminance(fill);
+	const contrast = (ink: string) => {
+		const other = luminance(ink);
+		return (Math.max(base, other) + 0.05) / (Math.min(base, other) + 0.05);
+	};
+	return candidates.find((ink) => contrast(ink) >= 4.5)
+		?? ["#ffffff", "#0a0d0b"].sort((a, b) => contrast(b) - contrast(a))[0]!;
+}
+
 /** THE adapter: 12 theme colors → the CSS variables set on <html>.
  *  `--accent` stays the shadcn HOVER surface (derived from `surface`, so
  *  hovers never turn the highlight color); the theme's accent is
- *  `--lh-accent` (ring, toggles, the selected theme card). */
+ *  `--lh-accent`, and it fills the primary actions (`--primary`) under a
+ *  label ink picked for contrast. */
 export function themeVars(c: ThemeColors, mode: ThemeMode): Record<string, string> {
 	return {
 		"--background": c.background,
@@ -260,8 +294,8 @@ export function themeVars(c: ThemeColors, mode: ThemeMode): Record<string, strin
 		"--card-foreground": c.text,
 		"--popover": c.surface,
 		"--popover-foreground": c.text,
-		"--primary": c.text,
-		"--primary-foreground": c.background,
+		"--primary": c.accent,
+		"--primary-foreground": inkOn(c.accent, [c.background, c.text]),
 		"--secondary": c.surface,
 		"--secondary-foreground": c.text,
 		"--muted": c.surface,

@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 
 // Rebuild only from the user's supplied exports; pass their attachment paths in order.
+// Run scripts/clear-landscapes.py afterwards to refresh the clips the app draws from.
 const names = [
 	'rainforest-falls-mist',
 	'lighthouse-storm',
@@ -15,7 +16,7 @@ const names = [
 	'sea-cliff-puffins'
 ];
 const inputs = process.argv.slice(2);
-if (inputs.length !== names.length) throw new Error('Pass the five original export paths in the documented order.');
+if (inputs.length !== names.length) throw new Error('Pass the nine original export paths in the documented order.');
 const out = resolve('public/landscapes');
 mkdirSync(out, { recursive: true });
 names.forEach((name, i) => {

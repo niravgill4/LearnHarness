@@ -52,9 +52,9 @@ describe("resolveAppearance — delta over factory", () => {
 describe("appearanceVars — the mapping the provider applies", () => {
 	it("factory appearance on Default: the Default palette plus the type tokens", () => {
 		const vars = appearanceVars(resolveAppearance(undefined), DEFAULT_THEME);
-		assert.equal(vars["--background"], "#1a1a1e");
-		assert.equal(vars["--accent"], "#323238", "the hover surface keeps its hand-picked value");
-		assert.equal(vars["--lh-ink-strong"], "#f2f1f5", "emphasis = text on Default");
+		assert.equal(vars["--background"], "#ffffff");
+		assert.equal(vars["--accent"], "#e3e8e3", "the hover surface keeps its hand-picked value");
+		assert.equal(vars["--lh-ink-strong"], "#13231a", "emphasis = text on Default");
 		assert.equal(vars["--lh-prose-size"], "16px");
 		assert.equal(vars["--lh-heading-weight"], "600");
 		assert.equal(vars["--font-prose"], undefined, "no font override at factory");
@@ -116,7 +116,7 @@ describe("staleVarNames — the removal half of application (owner repro: resets
 		assert.ok(stale.includes("--font-prose"));
 		assert.ok(stale.includes("--font-title"), "serif toggle back ON must clear the title override");
 		assert.ok(!stale.includes("--background"), "a theme always sets every color");
-		assert.equal(factory["--background"], "#1a1a1e", "an emptied background is the theme's again");
+		assert.equal(factory["--background"], "#ffffff", "an emptied background is the theme's again");
 		assert.ok(!stale.includes("--lh-prose-size"), "always-applied tokens never go stale");
 	});
 

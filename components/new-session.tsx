@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { SurfaceRegion, usePageSurfaceBoundary, useSurfaceChromeStyle } from "./plugin-surfaces";
-import { Conversation, ConversationContent, ConversationEmptyState } from "@/components/ai-elements/conversation";
+import { AsciiLandscape } from "@/components/ascii-landscape";
 import { Composer } from "@/components/composer";
 import { DictationBar, joinDictation, useDictation } from "@/components/dictation";
 import { useFieldCycle } from "@/components/field-cycle";
@@ -30,14 +30,15 @@ export type DraftPick = { id: string; name: string; statement: string };
  * session" opens THIS, never a created record — a session comes to exist
  * only when the learner sends the first message, and that message becomes
  * the session's title (the exact create-then-redirect contract the home
- * composer established). Visually identical to a fresh chat: same header
- * (title + probe chip), the same empty state, the same composer blob +
- * stats dock. The draft's model control binds the strong slot (the
+ * composer established). A heading and the shared composer sit beside the
+ * landscape. The draft's model control binds the strong slot (the
  * new-session default); the created session is stamped from it
  * server-side (per-session models, owner 2026-09-28).
  */
 
-const DOCK = "mx-auto w-full max-w-[46rem] px-4";
+const draftEdge = (width: number) => width > 760
+	? [260, 0, 0, Math.min(1000, width * 0.9)] as const
+	: [170, 0, 0, 0] as const;
 
 /**
  * Create, safely hand over the full opening text, then return a short
@@ -71,7 +72,7 @@ export async function startDraftSession(
 }
 
 /** The pure shell (no router) — the render-test seam: the draft view's
- *  visible surface, assembled from the same pieces a fresh chat shows. */
+ *  visible surface. */
 /* FINISH-FIRST SEND + RUN-END FOCUS live in the shell (it owns the
  * dictation instance); the truth of the text stays in the parent, whose
  * send reads a REF mirror — see NewSession below. */
@@ -162,11 +163,9 @@ export function DraftShell({
 	}, [dictation.active, controller]);
 	return (
 		/* CHROME-LESS CREATION SURFACE (owner round 11, 2026-10-05): the
-		 * drafts join home's register — no TopBar, no title (the serif title
-		 * always names a session; a draft has none). Home's proven pattern
+		 * drafts join home's register — no TopBar, since a draft has no title. Home's proven pattern
 		 * verbatim: a drag mask first in the DOM, a floating reopen toggle
-		 * (the only pointer-events-auto spot), the empty state carrying the
-		 * orientation. The chain picker then owns the column top exactly
+		 * (the only pointer-events-auto spot), then the heading. The chain picker then owns the column top exactly
 		 * like the graph view's — no stacked bars. */
 		<div className="relative flex h-dvh apple-canvas-bg">
 			{/* Window-drag strip — deliberately FIRST in the DOM (the mask
@@ -178,22 +177,18 @@ export function DraftShell({
 					{/* The pointer-events pattern (953b22b): the sticky wrapper is
 					    pointer-events-none so nothing here blocks the empty-state
 					    area; the blob and the stats row re-enable it themselves. */}
-					<div className="pointer-events-none sticky bottom-0 mt-auto w-full">
-						<Conversation className="h-full min-w-0 flex-1" initial="instant">
-							<ConversationContent className="min-h-full gap-0 p-0">
-								<ConversationEmptyState
-									title={mode === "practice" ? "New practice session" : "New session"}
-									description={
-										mode === "practice"
-											? "Pick nodes from your knowledge graph, describe what you want to practice, or bring your own problem."
-											: "The teacher will open by probing what you already know."
-									}
-								/>
-							</ConversationContent>
-						</Conversation>
-						<div className="h-24 bg-gradient-to-t from-background via-background/85 to-transparent" />
-						<div className="bg-background pb-4">
-							<div className={DOCK}>
+					<div className="draft-start pointer-events-none">
+						<AsciiLandscape edge={draftEdge} focus={0.45} />
+						<div className="draft-heading">
+							<h1>{mode === "practice" ? "New practice session" : "New session"}</h1>
+							<p>
+								{mode === "practice"
+									? "Pick nodes from your knowledge graph, describe what you want to practice, or bring your own problem."
+									: "The teacher will open by probing what you already know."}
+							</p>
+						</div>
+						<div className="draft-dock">
+							<div>
 								<ComposerActions
 									picker={(picks.length > 0 || mode === "practice") && (
 										<NodePickerControl count={picks.length} onOpen={onOpenPicker} onClear={onClearPicks} />
