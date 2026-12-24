@@ -130,7 +130,7 @@
 	/* Chrome/code: Apple SF Pro & SF Mono priority with JetBrains Mono fallback */
 	--font-ui: "lh-interface", "lh-interface-wide", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 	--font-mono: "SF Mono", SFMono-Regular, var(--font-jetbrains), ui-monospace, monospace;
-	--font-sans: "lh-interface", "lh-interface-wide", -apple-system, BlinkMacSystemFont, sans-serif;
+	--font-sans: var(--font-prose); /* follows the learner's reading-font setting */
 	/* The modular type ladder — each size carries its own line-height. */
 	--text-xs: 13px;
 	--text-xs--line-height: 1.4;
@@ -205,12 +205,9 @@ body {
 	line-height: var(--lh-prose-leading);
 }
 
-/* Session-name weight (owner, fix wave round 3): with the serif toggle
-   OFF, --font-title resolves to the prose font — Source Sans 3 is loaded
-   as a VARIABLE font, and without an explicit weight the titles render at
-   400, a whisper next to CMU's bold-only face. Request 900: the variable
-   font takes it, and CMU (a single 700 face) snaps to its nearest
-   available weight — the same rendering it already had. */
+/* Session-name weight: --font-title resolves to a variable font, and
+   without an explicit weight titles would render at 400. The serif title
+   option (CMU) has a single 700 face, so both render at the same weight. */
 .font-title {
 	font-weight: 700;
 	letter-spacing: -0.025em;

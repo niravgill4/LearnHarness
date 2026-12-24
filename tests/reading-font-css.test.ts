@@ -28,12 +28,12 @@ function rules(selector: string): string[] {
 	return [...css.matchAll(new RegExp(`(?:^|\\n)\\s*${escaped}\\s*\\{([^}]+)\\}`, "g"))].map(match => match[1]!);
 }
 
-it("reading utilities consume the live appearance variable, not a baked Source Sans 3 stack", () => {
+it("reading utilities consume the live appearance variable, not a baked font stack", () => {
 	for (const selector of [".font-prose", ".font-sans"]) {
 		assert.equal(rules(selector).length, 1, selector);
 		assert.match(rules(selector)[0]!, /font-family:\s*var\(--font-prose\);/);
 	}
-	assert.match(css, /--font-prose:\s*var\(--font-sans3\), ui-sans-serif, system-ui, sans-serif;/,
+	assert.match(css, /--font-prose:\s*"lh-interface", "lh-interface-wide", -apple-system, BlinkMacSystemFont, sans-serif;/,
 		"reset/unset retains the bundled default and its fallback stack");
 });
 
@@ -41,13 +41,12 @@ it("no compiled font-family declaration bypasses the reading setting via the loa
 	assert.doesNotMatch(css, /(?:^|[;{])\s*font-family:[^;{}]*var\(--font-sans3\)/m);
 });
 
-it("mono chrome/code and the independent serif title remain separate font contracts", () => {
-	for (const selector of [".font-ui", ".font-mono"]) {
-		assert.match(rules(selector)[0]!, /font-family:\s*var\(--font-jetbrains\), ui-monospace, SFMono-Regular, monospace;/);
-	}
-	assert.match(rules("body")[0]!, /font-family:\s*var\(--font-ui\);/);
+it("the interface, code and the independent title remain separate font contracts", () => {
+	assert.match(rules(".font-ui")[0]!, /font-family:\s*"lh-interface", "lh-interface-wide", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;/);
+	assert.match(rules(".font-mono")[0]!, /font-family:\s*"SF Mono", SFMono-Regular, var\(--font-jetbrains\), ui-monospace, monospace;/);
+	assert.match(css, /(?:^|\n)\s*(?:html,\s*)?body\s*\{[^}]*font-family:\s*var\(--font-ui\);/);
 	assert.match(rules(".font-title").join("\n"), /font-family:\s*var\(--font-title\);/);
-	assert.match(css, /--font-title:\s*"lh-cmu", serif;/);
+	assert.match(css, /--font-title:\s*"lh-interface", "lh-interface-wide", -apple-system, BlinkMacSystemFont, sans-serif;/);
 });
 
 it("reading-family repair does not change reading/input size, leading, or title weight", () => {
@@ -57,7 +56,7 @@ it("reading-family repair does not change reading/input size, leading, or title 
 	assert.match(rules(".lh-input")[0]!, /font-family:\s*var\(--font-prose\);/);
 	assert.match(rules(".lh-input")[0]!, /font-size:\s*var\(--lh-prose-size\);/);
 	assert.match(rules(".lh-input")[0]!, /line-height:\s*1\.25;/);
-	assert.match(rules(".font-title").join("\n"), /font-weight:\s*900;/);
+	assert.match(rules(".font-title").join("\n"), /font-weight:\s*700;/);
 	for (const selector of [".font-prose", ".font-sans"]) {
 		assert.doesNotMatch(rules(selector).join("\n"), /font-size:|line-height:/);
 	}
