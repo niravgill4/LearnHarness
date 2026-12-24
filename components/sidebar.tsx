@@ -331,8 +331,8 @@ export function SessionRow({
 		>
 			<SessionStatus busy={chat.busy || chat.compacting} />
 			<span className="min-w-0 flex-1">
-				<span className={cn("block truncate text-sm font-normal", active ? "text-foreground" : "text-foreground")}>{chat.title}</span>
-				<span className={cn("block text-xs mt-0.5", active ? "text-muted-foreground" : "text-muted-foreground")}>{sessionMeta(chat)}</span>
+				<span className="block truncate text-sm font-normal text-foreground">{chat.title}</span>
+				<span className="mt-0.5 block text-xs text-muted-foreground">{sessionMeta(chat)}</span>
 			</span>
 			{(chat.kind ?? "teach") === "practice" && (
 				<DumbbellIcon className={cn("size-3.5 shrink-0", active ? "text-foreground" : "text-muted-foreground/70")} aria-label="Practice session" />

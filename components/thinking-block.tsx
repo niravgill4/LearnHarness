@@ -14,11 +14,11 @@ import { PathText } from "@/components/file-path-chip";
  *  card, the quiz answer's thinking inside its container. It arrives as
  *  a trigger row in the exact register of the agent's reasoning rows
  *  (muted label + chevron + hover affordance); expanding opens the quote
- *  block — rail, 50% opacity, italics. The italics + the half-opacity
- *  text are the inner-voice signature; the rail marks it as learner
+ *  block — rail, muted ink, italics. The italics and the muted ink
+ *  (a readable 4.5:1, not a faded 50%) are the inner-voice signature; the rail marks it as learner
  *  material. No shell, no border: document material, full width.
  *
- *  The glance-level law (owner): user thinking = rail + 50% italic;
+ *  The glance-level law (owner): user thinking = rail + muted italic;
  *  agent thinking = no rail.
  *
  *  One geometry everywhere, in cards and out: full width, a thin rail and
@@ -102,7 +102,7 @@ export function ThinkingBlock({
 				<ChevronDownIcon className={cn("size-4 shrink-0 transition-transform", open ? "rotate-180" : "rotate-0")} />
 			</button>
 			{open && (
-				<div>{text && <span className="lh-prose mt-1.5 block whitespace-pre-wrap text-[15px] text-muted-foreground"><PathText text={text} /></span>}<SubmittedImages images={images} /></div>
+				<div>{text && <span className="lh-prose mt-1.5 block whitespace-pre-wrap text-[15px] italic text-muted-foreground"><PathText text={text} /></span>}<SubmittedImages images={images} /></div>
 			)}
 		</div>
 	);

@@ -100,7 +100,8 @@ export function AsciiLandscape({ className = "", scene: fixed, cell = 13, edge =
 		const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
 		setSaveData(connection?.saveData === true);
 		const observer = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((entries) => setVisible(entries.at(-1)?.isIntersecting ?? false), { threshold: .01 });
-		if (root.current) observer?.observe(root.current);
+		if (!observer) setVisible(true);
+		else if (root.current) observer.observe(root.current);
 		const visibility = () => setHidden(document.hidden);
 		visibility(); document.addEventListener("visibilitychange", visibility);
 		return () => { observer?.disconnect(); document.removeEventListener("visibilitychange", visibility); };

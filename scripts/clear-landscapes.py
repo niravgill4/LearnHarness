@@ -66,8 +66,9 @@ def clear(scene):
         value = np.clip(mixed[..., 4:5] / 0.72, 0, 1) ** 0.62
         result = np.clip(hue / peak * (value * (0.35 + 0.65 * np.clip(peak, 0, 1))), 0, 1)
         writer.stdin.write((result * 255).astype(np.uint8).tobytes())
+    reader.stdout.close()
     writer.stdin.close()
-    if writer.wait() or reader.wait():
+    if any([writer.wait(), reader.wait()]):
         raise SystemExit(f"ffmpeg failed for {scene}")
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "1", "-i", clip, "-frames:v", "1", "-c:v", "libwebp",
                     "-quality", "88", f"{FOLDER}/clear/{scene}.webp"], check=True)

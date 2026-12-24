@@ -132,7 +132,8 @@ function builtin(name: string, mode: ThemeMode, c: ThemeColors): Theme {
 /** The presets, in grid order. Default = Morning, the light paper-and-green
  *  palette (app/globals.css carries it as literals; tests pin the two equal);
  *  Evening is the same design after dark, and Graphite is the dark palette
- *  Default used before Morning.
+ *  Default used before Morning, with a lighter blue accent that reads at
+ *  4.5:1 (the old #007aff did not).
  *  Catppuccin: base/surface0/surface1, mauve accent, lavender/pink/peach
  *  emphasis; Latte takes mantle/surface0 instead, because surface0 on a
  *  light page reads as a heavy gray slab, and Frappé's bold is flamingo

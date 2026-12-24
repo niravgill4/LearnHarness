@@ -57,6 +57,14 @@ function pageColor(element: Element): number[] {
 
 type Picture = { scene: AsciiScene; source: HTMLVideoElement | HTMLImageElement; ready: boolean };
 
+/** Stop a clip and its download. */
+function release(picture: Picture | null) {
+	if (!(picture?.source instanceof HTMLVideoElement)) return;
+	picture.source.pause();
+	picture.source.removeAttribute("src");
+	picture.source.load();
+}
+
 export class AsciiLandscapeRenderer {
 	private readonly gl: WebGLRenderingContext;
 	private readonly uniform = new Map<string, WebGLUniformLocation | null>();
@@ -65,6 +73,8 @@ export class AsciiLandscapeRenderer {
 	private readonly resize: ResizeObserver;
 	private readonly theme: MutationObserver;
 	private current: Picture | null = null;
+	/** The last scene that loaded: what is on screen while `current` loads. */
+	private shown: Picture | null = null;
 	private previous: Picture | null = null;
 	private frame = 0;
 	private last = 0;
@@ -131,14 +141,17 @@ export class AsciiLandscapeRenderer {
 	/** Show a scene. With one already up, the new one opens out from the pointer. */
 	show(scene: AsciiScene, moving: boolean, animate: boolean) {
 		if (this.current && this.current.scene.id === scene.id && (this.current.source instanceof HTMLVideoElement) === moving) return;
-		const before = this.current;
+		const before = this.shown;
+		// A scene replaced before it loaded would otherwise keep downloading.
+		if (this.current !== before) release(this.current);
 		const source = moving ? document.createElement("video") : new Image();
 		const picture: Picture = { scene, source, ready: false };
 		this.current = picture;
 		const ready = () => {
 			if (this.dead || this.current !== picture) return;
 			picture.ready = true;
-			const changed = before?.ready && before.scene.id !== scene.id;
+			this.shown = picture;
+			const changed = before && before.scene.id !== scene.id;
 			this.previous = changed && animate ? before : null;
 			this.wipe = this.previous ? 0 : 1;
 			if (!animate) this.intro = 1;
@@ -180,12 +193,7 @@ export class AsciiLandscapeRenderer {
 		cancelAnimationFrame(this.frame);
 		this.resize.disconnect();
 		this.theme.disconnect();
-		for (const picture of [this.current, this.previous]) {
-			if (!(picture?.source instanceof HTMLVideoElement)) continue;
-			picture.source.pause();
-			picture.source.removeAttribute("src");
-			picture.source.load();
-		}
+		for (const picture of new Set([this.current, this.shown, this.previous])) release(picture);
 		for (const texture of this.textures) this.gl.deleteTexture(texture);
 		this.gl.deleteProgram(this.program);
 	}
@@ -210,14 +218,14 @@ export class AsciiLandscapeRenderer {
 		if (canvas.height !== height) canvas.height = height;
 		const cell: [number, number] = [Math.max(3, Math.round(this.options.cell * CELL_RATIO * scale)), Math.max(5, Math.round(this.options.cell * scale))];
 		if (scale === this.scale && cell[0] === this.cell[0] && cell[1] === this.cell[1]) return;
-		this.scale = scale;
-		this.cell = cell;
 		// The character sheet: one row, one cell a character, at device size.
 		const sheet = document.createElement("canvas");
 		sheet.width = cell[0] * ASCII_RAMP.length;
 		sheet.height = cell[1];
 		const pen = sheet.getContext("2d");
-		if (!pen) return;
+		if (!pen) return; // Nothing is stored yet, so the next fit tries again.
+		this.scale = scale;
+		this.cell = cell;
 		pen.font = `700 ${Math.round(cell[1] * 1.12)}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
 		pen.textAlign = "center";
 		pen.textBaseline = "middle";

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AsciiThumb, landscapeIndexFor } from "@/components/ascii-landscape";
 import { useServerEvent, useServerResync } from "@/components/server-events";
@@ -25,11 +25,17 @@ function sessionState(chat: ChatListItem): string {
  *  full, searchable list; this is the way back into the last few. */
 export function RecentSessions({ limit = 4 }: { limit?: number }) {
 	const [chats, setChats] = useState<ChatListItem[] | null>(null);
+	const latest = useRef(0);
+	// Only the newest request may set the list, and a failed one keeps it.
 	const read = useCallback(() => {
+		const request = ++latest.current;
 		fetch("/api/chats", { cache: "no-store" })
-			.then((res) => res.json() as Promise<{ chats: ChatListItem[] }>)
-			.then((body) => setChats(body.chats ?? []))
-			.catch(() => setChats((previous) => previous ?? []));
+			.then(async (res) => {
+				if (!res.ok) return;
+				const body = (await res.json()) as { chats: ChatListItem[] };
+				if (request === latest.current) setChats(body.chats ?? []);
+			})
+			.catch(() => { /* The list on screen stays. */ });
 	}, []);
 	useEffect(read, [read]);
 	useServerEvent("chats-changed", read);
