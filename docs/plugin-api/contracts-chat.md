@@ -299,6 +299,7 @@ worker roles use their own model resolution.
 
 ```ts
 export interface ChatSettings {
+    teachingSetup?: TeachingSetup;
     model?: {
         provider: string;
         id: string;
@@ -307,12 +308,23 @@ export interface ChatSettings {
 }
 ```
 
+**Related types:** [TeachingSetup](teaching-methods.md#teachingsetup).
+
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
+- [teachingSetup](#chatsettings-teachingsetup)
 - [model](#chatsettings-model)
 - [model.provider](#chatsettings-modelprovider)
 - [model.id](#chatsettings-modelid)
 - [thinkingLevel](#chatsettings-thinkinglevel)
+
+### ChatSettings teachingSetup
+
+Lesson setup survives independent model-picker replacements.
+
+```ts
+teachingSetup?: TeachingSetup;
+```
 
 ### ChatSettings model
 

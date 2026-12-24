@@ -42,7 +42,9 @@ The SDK is **type-only**. Call the contexts supplied by LearnHarness, not runtim
 - [plugin-workers](plugin-workers.md)
 - [plugins](plugins.md)
 - [question-core](question-core.md)
+- [reading-pace](reading-pace.md)
 - [settings](settings.md)
+- [teaching-methods](teaching-methods.md)
 - [view](view.md)
 
 ## Public types
@@ -244,11 +246,17 @@ These are reachable through public data, event, inheritance or helper-type relat
 - [QuizOption](question-core.md#quizoption) — `question-core`
 - [QuizQuestionType](question-core.md#quizquestiontype) — `question-core`
 - [SelectMode](question-core.md#selectmode) — `question-core`
+- [LessonRecommendation](reading-pace.md#lessonrecommendation) — `reading-pace`
+- [LessonScope](reading-pace.md#lessonscope) — `reading-pace`
+- [ReadingPace](reading-pace.md#readingpace) — `reading-pace`
 - [BACKGROUND_MODEL_ROLES](settings.md#background_model_roles) — `settings`
 - [BackgroundModelRole](settings.md#backgroundmodelrole) — `settings`
 - [MODEL_SLOTS](settings.md#model_slots) — `settings`
 - [ModelSlot](settings.md#modelslot) — `settings`
 - [ModelSlotName](settings.md#modelslotname) — `settings`
+- [TEACHING_METHODS](teaching-methods.md#teaching_methods) — `teaching-methods`
+- [TeachingMethodId](teaching-methods.md#teachingmethodid) — `teaching-methods`
+- [TeachingSetup](teaching-methods.md#teachingsetup) — `teaching-methods`
 - [LhViewMessage](view.md#lhviewmessage) — `view`
 - [LhViewPart](view.md#lhviewpart) — `view`
 
@@ -256,4 +264,4 @@ These are reachable through public data, event, inheritance or helper-type relat
 
 Standard JavaScript/DOM types (`Promise`, `AbortSignal`, `File`, `HTMLElement`, and utility types) use their standard contracts. Pi model/messages/tools and TypeBox schemas use the exact peer versions declared by the bundled SDK's `package.json`. Supply those peers when typechecking; they are development types, not permission to import private LearnHarness runtime modules.
 
-Coverage: **140 public types**, **57 supporting declarations**, **894 declared member signatures/variants**. Generation contains no build timestamps or absolute source paths.
+Coverage: **140 public types**, **63 supporting declarations**, **918 declared member signatures/variants**. Generation contains no build timestamps or absolute source paths.
