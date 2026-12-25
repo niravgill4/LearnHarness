@@ -104,3 +104,17 @@ export async function safeFetch(url: string, init: RequestInit = {}, dispatcher:
 		throw err;
 	}
 }
+
+/** Reads a response body, stopping once it passes `limit` bytes. The size header
+ *  can be missing, or describe the compressed size. */
+export async function readBody(response: Response, limit: number, tooLarge = "Response too large"): Promise<Uint8Array> {
+	const chunks: Uint8Array[] = [];
+	let size = 0;
+	// Leaving the loop early also cancels the download.
+	for await (const chunk of (response.body ?? []) as unknown as AsyncIterable<Uint8Array>) {
+		size += chunk.byteLength;
+		if (size > limit) throw new Error(tooLarge);
+		chunks.push(chunk);
+	}
+	return Buffer.concat(chunks, size);
+}

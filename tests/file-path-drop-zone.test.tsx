@@ -62,7 +62,7 @@ async function fixture({ desktop = true, claimed = true, onContentRoot }: {
 		return <>
 			<aside data-testid="sidebar">Sidebar</aside>
 			<FilePathDropZone onContentRoot={onContentRoot}>
-				<form onSubmit={(event) => { event.preventDefault(); submits++; }}>
+				<form data-testid="composer" onSubmit={(event) => { event.preventDefault(); submits++; }}>
 					<PathInput data-testid="editor" value={value} onValueChange={(next) => { value = next; draw(); }} onKeyDown={() => { keys++; }} />
 					<button type="button" data-testid="elsewhere">Elsewhere</button>
 					<div data-testid="content">Content away from the input</div>
@@ -94,7 +94,7 @@ async function fixture({ desktop = true, claimed = true, onContentRoot }: {
 		return {
 			types,
 			files: Object.assign([...files], { item: (index: number) => files[index] ?? null }),
-			items: files.map((file, index) => ({ kind: "file", type: file.type, getAsFile: () => file, webkitGetAsEntry: () => ({ isDirectory: directories.includes(index), isFile: !directories.includes(index) }) })),
+			items: files.map((file, index) => ({ kind: "file", type: file.type, getAsFile: () => file, webkitGetAsEntry: () => ({ name: file.name, isDirectory: directories.includes(index), isFile: !directories.includes(index) }) })),
 			dropEffect: "none",
 		};
 	}
@@ -153,23 +153,43 @@ test("unfocused drop uses the dictation target registry, not the last focused ed
 	f.assertPathOnly();
 });
 
-test("browser drop prevents navigation, explains desktop-only local paths and never infers File.name", async () => {
+test("browser drop prevents navigation and reports unreadable entries", async () => {
 	const f = await fixture({ desktop: false });
 	const transfer = f.transfer([f.file("/not/a/backing/path.pdf")]);
 	const enter = await f.event("dragenter", transfer);
 	assert.equal(enter.defaultPrevented, true);
-	assert.match(f.doc.querySelector('[data-testid="file-path-drop-indicator"]')!.textContent!, /desktop app/);
+	assert.match(f.doc.querySelector('[data-testid="file-path-drop-indicator"]')!.textContent!, /folder to attach/);
 	const over = await f.event("dragover", transfer);
 	assert.equal(over.defaultPrevented, true);
 	assert.equal(transfer.dropEffect, "copy");
 	const drop = await f.event("drop", transfer);
 	assert.equal(drop.defaultPrevented, true);
-	assert.match(f.status, /Local file paths can only be attached in the desktop app/);
-	assert.match(f.status, /paste a full path instead/);
+	assert.match(f.status, /No files could be attached/);
 	assert.equal(f.doc.querySelector('[data-testid="file-path-drop-indicator"]'), null);
 	assert.equal(f.value, "readthis");
 	assert.deepEqual(f.appends, []);
 	assert.deepEqual(f.resolved, []);
+	f.assertPathOnly();
+});
+
+test("browser folder drop reads nested text into an unfocused composer", async () => {
+	const f = await fixture({ desktop: false });
+	const note = new File(["Study the cell membrane"], "lesson.txt", { type: "text/plain" });
+	const leaf = { name: note.name, isFile: true, isDirectory: false, file: (resolve: (file: File) => void) => resolve(note) };
+	function folder(name: string, child: object) {
+		return { name, isFile: false, isDirectory: true, createReader() {
+			let pending = true;
+			return { readEntries(resolve: (entries: object[]) => void) {
+				resolve(pending ? [child] : []);
+				pending = false;
+			} };
+		} };
+	}
+	const transfer = f.transfer([f.file("course")], [0]);
+	transfer.items[0]!.webkitGetAsEntry = () => folder("course", folder("week-1", leaf));
+	await f.event("drop", transfer);
+	assert.match(f.value, /Study the cell membrane/);
+	assert.equal(f.status, "");
 	f.assertPathOnly();
 });
 
@@ -192,7 +212,7 @@ test("an empty folder attaches once with durable directory syntax, without enume
 	f.focusEditor(4);
 	const folder = f.file("empty folder", "/course/empty folder");
 	const transfer = f.transfer([folder], [0]);
-	transfer.items[0]!.webkitGetAsEntry = () => ({ isDirectory: true, isFile: false, createReader() { throw new Error("Must not traverse entries"); } });
+	transfer.items[0]!.webkitGetAsEntry = () => ({ name: folder.name, isDirectory: true, isFile: false, createReader() { throw new Error("Must not traverse entries"); } });
 	await f.event("drop", transfer);
 	assert.equal(f.value, "read `/course/empty folder/` this");
 	assert.deepEqual(f.resolved, [folder]);

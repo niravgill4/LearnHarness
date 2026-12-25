@@ -797,6 +797,12 @@ export function callUsage(usage: Usage): CallUsage {
 	};
 }
 
+class ExtractionGraphSaveError extends Error {
+	constructor(cause: unknown) {
+		super("The extracted graph could not be saved", { cause });
+	}
+}
+
 export function createExtractionPipeline(deps: ExtractionPipelineDeps): ExtractionPipeline {
 	const { chatStore, graphStore } = deps;
 	// Stage-engine resolution: a direct test value wins; otherwise the
@@ -1196,7 +1202,8 @@ export function createExtractionPipeline(deps: ExtractionPipelineDeps): Extracti
 								// The layout ledger evolves with the merge (sync — the
 								// next snapshot fetch must already reflect the new nodes).
 								settleGraphLayout(graphStore);
-								await deps.persistGraph?.();
+								try { await deps.persistGraph?.(); }
+								catch (cause) { throw new ExtractionGraphSaveError(cause); }
 								console.info(
 									`[extraction ${jobKey}] merged: ${batchStats.nodes} nodes, ${batchStats.chains ?? 0} chains`,
 								);
@@ -1205,6 +1212,7 @@ export function createExtractionPipeline(deps: ExtractionPipelineDeps): Extracti
 						}),
 					});
 				} catch (err) {
+					if (err instanceof ExtractionGraphSaveError) throw err;
 					settled.push({ status: "rejected", reason: err });
 					// A source-wide abort (user abort / session deletion)
 					// ends the WHOLE run: later batches would mint fresh,
@@ -1364,13 +1372,15 @@ export function createExtractionPipeline(deps: ExtractionPipelineDeps): Extracti
 								// The layout ledger evolves with each merge — the next
 								// snapshot fetch reflects every finished chunk.
 								settleGraphLayout(graphStore);
-								await deps.persistGraph?.();
+								try { await deps.persistGraph?.(); }
+								catch (cause) { throw new ExtractionGraphSaveError(cause); }
 								console.info(`[extraction ${jobKey}] merged: ${merged.nodes} nodes, ${merged.chains ?? 0} chains`);
 								return merged;
 							});
 						}),
 					});
 				} catch (err) {
+					if (err instanceof ExtractionGraphSaveError) throw err;
 					let failure = err;
 					if (chunkSignal?.aborted && !(err instanceof Error && err.name === "AbortError")) {
 						// Notes-only: never start a fresh chunk after user cancellation,

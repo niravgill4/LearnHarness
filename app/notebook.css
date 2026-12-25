@@ -1055,6 +1055,9 @@
 	z-index: 3;
 	touch-action: none;
 }
+.nb-viewport.mode-draw > .nb-ink {
+	pointer-events: auto !important;
+}
 .notebook .nb-world input.nb-title {
 	width: 1000px;
 	font-size: 38px !important;

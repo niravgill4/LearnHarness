@@ -12,9 +12,51 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { describe, it } from "node:test";
 import { MAX_PDF_CANVAS_PIXELS, MAX_PDF_CANVAS_SIDE, pdfCanvasGeometry, realHeadless } from "../src/agent/subagents/headless.ts";
-import { standardFontsDir } from "../src/agent/subagents/pdf-ops.ts";
+import { preparePdfAttachment, searchStudyPdf, standardFontsDir } from "../src/agent/subagents/pdf-ops.ts";
+import { studyAttachmentPayload } from "../lib/file-attachments.ts";
+import { tinyPdf } from "./helpers/tiny-pdf.ts";
 
 const FIXTURE = path.join(import.meta.dirname, "fixtures", "sample-3page.pdf");
+
+it("finds content past the initial four pages and sends only a document reference from the composer", async () => {
+	const pages = Array.from({ length: 8 }, (_, index) => ({ runs: [{ x: 70, y: 600, text: index === 7 ? "Angular momentum" : "Other material" }] }));
+	const result = await searchStudyPdf(tinyPdf(pages), "momentum");
+	assert.equal(result.scanned, 8);
+	assert.equal(result.hits[0]?.page, 8);
+	const attachments = [{ id: "a", name: "lecture.pdf", pdf: { total: 0, storedId: "12345678-1234-1234-1234-123456789abc" } }];
+	assert.deepEqual(studyAttachmentPayload(attachments, "Explain momentum"), {
+		text: "Explain momentum\n\n[Study PDF 12345678-1234-1234-1234-123456789abc: lecture.pdf]", images: [],
+	});
+});
+
+it("requests a range for long PDFs and keeps selected image-only pages", async () => {
+	const document = () => tinyPdf(Array.from({ length: 5 }, () => ({ image: true })));
+	assert.deepEqual(await preparePdfAttachment(document(), null), { total: 5, requiresRange: true });
+	const prepared = await preparePdfAttachment(document(), { first: 5, last: 5 });
+	assert.equal(prepared.text, "");
+	assert.equal(prepared.images?.length, 1);
+	assert.equal(prepared.first, 5);
+});
+
+it("attaches selected PDF pages as text and real JPEG images, with an explicit text-only option", async () => {
+	const range = { first: 2, last: 3 };
+	const prepared = await preparePdfAttachment(new Uint8Array(fs.readFileSync(FIXTURE)), range);
+	assert.ok("images" in prepared && prepared.images);
+	assert.equal(prepared.total, 3);
+	assert.equal(prepared.images.length, 2);
+	assert.match(prepared.text, /Page 2/);
+	assert.doesNotMatch(prepared.text, /Page 1/);
+	for (const image of prepared.images) {
+		assert.equal(image.mimeType, "image/jpeg");
+		assert.equal(Buffer.from(image.data, "base64").subarray(0, 2).toString("hex"), "ffd8");
+	}
+	const pdf = { total: prepared.total, pages: prepared };
+	const attachment = { id: "fixture", name: "lesson.pdf", pdf };
+	const payload = studyAttachmentPayload([attachment], "Explain this");
+	assert.match(payload.text, /^Explain this\n\n\[PDF: lesson.pdf, pages 2–3 of 3/);
+	assert.equal(payload.images.length, 2);
+	assert.deepEqual(studyAttachmentPayload([{ ...attachment, pdf: { ...pdf, textOnly: true } }], "Explain this").images, []);
+});
 
 /** Minimal PNG chunk walk — returns IHDR dims and the IDAT chunk count. */
 function pngFacts(buf: Buffer): { w: number; h: number; idats: number } {

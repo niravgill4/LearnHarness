@@ -23,25 +23,30 @@ export async function POST(req: Request) {
 		// another request. Authorize and hydrate from the account's cloud record.
 		const body = await req.json().catch(() => null);
 		if (!body || typeof body.chatId !== "string") return Response.json({ error: "Invalid session request." }, { status: 400 });
-		const record = await restoreChatFromCloud(body.chatId, user.id, supabase);
-		if (!record) return Response.json({ error: "Session not found." }, { status: 404 });
-
+		// These reads are independent and scoped to the authenticated account.
+		// Wait for session ownership before using the graph or claiming a turn.
+		const [record, profileResult, graphResult] = await Promise.allSettled([
+			restoreChatFromCloud(body.chatId, user.id, supabase),
+			supabase.from("profiles").select("encrypted_keys, model_settings, theme_settings").eq("id", user.id).single(),
+			loadAccountGraph(user.id),
+		]);
+		if (record.status === "rejected") throw record.reason;
+		if (!record.value) return Response.json({ error: "Session not found." }, { status: 404 });
+		const chat = record.value;
 		const hydratedRequest = new Request(req.url, { method: "POST", headers: req.headers, body: JSON.stringify(body) });
-		const { data: profile } = await supabase
-			.from("profiles")
-			.select("encrypted_keys, model_settings, theme_settings")
-			.eq("id", user.id)
-			.single();
-		const graph = await loadAccountGraph(user.id);
+		if (profileResult.status === "rejected") throw profileResult.reason;
+		if (graphResult.status === "rejected") throw graphResult.reason;
+		const { data: profile } = profileResult.value;
+		const graph = graphResult.value;
 		const keys = profile?.encrypted_keys ? readProfileKeys(profile.encrypted_keys) : {};
 		return userAuthStorage.run({ userId: user.id, keys, graphStore: graph.store, settings: profile ? profileSettings(profile) : { version: 1 } }, async () => {
-			const task = await reserveCloudTurn(user.id, record.id, body);
+			const task = await reserveCloudTurn(user.id, chat.id, body);
 			if (!task.ok) return Response.json({ error: task.conflict ? "A turn is already running for this session." : "Cloud execution could not be started." }, { status: task.conflict ? 409 : 503 });
-			restoreChatRecord(record, true);
+			restoreChatRecord(chat, true);
 			let response: Response;
 			try { response = await handleChatRequest(hydratedRequest); }
 			catch (error) { await persistCloudTurn(task.id, task.token, body, "", "failed"); throw error; }
-			const handle = runningTurn(record.id);
+			const handle = runningTurn(chat.id);
 			if (handle) {
 				// Keep the function alive after the acknowledgement while the
 				// existing agent settles; persist the final record before release.
@@ -67,9 +72,8 @@ export async function POST(req: Request) {
 						}
 						stream += decoder.decode();
 						if (heartbeatFailure) throw heartbeatFailure;
-						const final = getChat(record.id);
-						if (final) await syncChatToCloud(final, user.id);
-						await graph.flush();
+						const final = getChat(chat.id);
+						await Promise.all([final ? syncChatToCloud(final, user.id) : undefined, graph.flush()]);
 						await persistCloudTurn(task.id, task.token, body, stream, "completed");
 					} catch (error) {
 						handle.abort();

@@ -20,6 +20,7 @@ export * from "./teaching-methods.ts";
 export { embedLearnerImage } from "./learner-image-svg.ts";
 export * from "./ports.ts";
 export * from "./chains.ts";
+export * from "./practice-results.ts";
 export * from "./source-organization.ts";
 export * from "./source-selection.ts";
 export * from "./source-label.ts";

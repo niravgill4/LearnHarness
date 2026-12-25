@@ -5,21 +5,22 @@ export const clampZoom = (zoom: number) => Math.max(0.001, Math.min(5, zoom));
 export function worldPoint(camera: Camera, point: ViewPoint): ViewPoint {
 	return { x: (point.x - camera.x) / camera.zoom, y: (point.y - camera.y) / camera.zoom };
 }
-export function zoomAt(camera: Camera, zoom: number, anchor: ViewPoint): Camera {
+export function zoomAt(camera: Camera, zoom: number, anchor: ViewPoint, limit = clampZoom): Camera {
 	const world = worldPoint(camera, anchor);
-	zoom = clampZoom(zoom);
+	zoom = limit(zoom);
 	return { x: anchor.x - world.x * zoom, y: anchor.y - world.y * zoom, zoom };
 }
 export function pinchCamera(
 	camera: Camera,
 	before: [ViewPoint, ViewPoint],
 	after: [ViewPoint, ViewPoint],
+	limit = clampZoom,
 ): Camera {
 	const midpoint = (p: [ViewPoint, ViewPoint]) => ({ x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2 });
 	const distance = (p: [ViewPoint, ViewPoint]) => Math.hypot(p[1].x - p[0].x, p[1].y - p[0].y);
 	const a = midpoint(before),
 		b = midpoint(after),
-		next = zoomAt(camera, (camera.zoom * distance(after)) / Math.max(1, distance(before)), a);
+		next = zoomAt(camera, (camera.zoom * distance(after)) / Math.max(1, distance(before)), a, limit);
 	return { ...next, x: next.x + b.x - a.x, y: next.y + b.y - a.y };
 }
 export function contentBounds(page: NotePage, heights: Record<string, number> = {}) {

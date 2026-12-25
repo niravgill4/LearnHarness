@@ -73,7 +73,7 @@ import { PluginGraphActions } from "@/components/plugin-chrome";
 import { SettingsSlider as SettingSlider } from "@/components/settings/controls";
 import Link from "next/link";
 import { FileTextIcon, ListTreeIcon, Loader2Icon, SearchIcon, SettingsIcon } from "lucide-react";
-import { incrementalLayout, propositionSessionHref, type GraphCostSummary, type GraphNode, type GraphSnapshot } from "@/src/core";
+import { incrementalLayout, practiceResultsByIdea, propositionSessionHref, type GraphCostSummary, type GraphNode, type GraphSnapshot } from "@/src/core";
 import { planCostLabel } from "@/components/usage-format";
 import { CLUSTER_LIGHTNESS, GraphCanvasRenderer, type GraphRenderSettings } from "./graph-canvas.ts";
 import { useAppearance } from "@/components/settings/appearance";
@@ -85,6 +85,7 @@ import { MenuShell } from "@/components/menu-shell.tsx";
 import { useInteractionLayers } from "@/components/interaction-layers";
 import { isInteractionScopeEligible } from "@/components/plugin-input-focus";
 import { DeleteNodeDialog } from "@/components/delete-node-dialog.tsx";
+import { PRACTICE_MARK_TOKENS, PracticeKey, PracticeList, usePracticeResults, usePracticeRings } from "@/components/practice-map.tsx";
 import { ChainTableOverlay } from "@/components/chain-table.tsx";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import { Hint } from "@/components/ui/hint";
@@ -1089,6 +1090,14 @@ export function GraphView({
 		};
 	}, [refreshTick]);
 
+	// Practice results, read with the map and grouped by the ideas it shows.
+	const practiceResults = usePracticeResults(refreshTick);
+	const [ringsShown, setRingsShown] = usePracticeRings();
+	const practiceByIdea = useMemo(
+		() => practiceResultsByIdea(practiceResults, snapshot?.nodes ?? []),
+		[practiceResults, snapshot],
+	);
+
 	// Notes import (the format-agnostic front door): file picker → POST
 	// /api/graph/import; the runs surface in the status chips below, and the
 	// graph refetches when they finish (the runs-empty transition).
@@ -1102,6 +1111,10 @@ export function GraphView({
 		onStart: () => {
 			refreshActivity();
 			setTimeout(() => refreshActivity(), 600);
+		},
+		onFinish: () => {
+			setRefreshTick(tick => tick + 1);
+			refreshActivity();
 		},
 	});
 	const { importing, onImportFiles } = notesImport;
@@ -1120,11 +1133,16 @@ export function GraphView({
 	// into one end-of-import reveal (the exact bug this rule exists to
 	// prevent — a chunk's row leaving IS its merge landing).
 	const [pipelineRuns, setPipelineRuns] = useState<{ id: string; chatId: string; title: string; phase: string; startedAt: number }[]>([]);
+	const [cloudPipeline, setCloudPipeline] = useState(false);
 	const rowIdsRef = useRef<Set<string>>(new Set());
 	const readPipelineStatus = useCallback(() => {
 		fetch("/api/graph/status")
-			.then((res) => { if (!res.ok) throw new Error("status unavailable"); return res.json() as Promise<{ runs: typeof pipelineRuns }>; })
-			.then(({ runs }) => {
+			.then((res) => {
+				if (!res.ok) throw new Error("Could not read extraction status");
+				return res.json() as Promise<{ cloud?: boolean; runs: typeof pipelineRuns }>;
+			})
+			.then(({ cloud, runs }) => {
+				setCloudPipeline(Boolean(cloud));
 				setPipelineRuns(runs);
 				const ids = new Set(runs.map((r) => r.id));
 				if ([...rowIdsRef.current].some((id) => !ids.has(id))) setRefreshTick((t) => t + 1);
@@ -1132,6 +1150,17 @@ export function GraphView({
 			})
 			.catch(() => {}); // status is cosmetic — never surface read errors
 	}, []);
+	useEffect(() => {
+		if (!cloudPipeline || pipelineRuns.length === 0) return;
+		const timer = setInterval(() => {
+			if (!document.hidden) readPipelineStatus();
+		}, 5_000);
+		return () => clearInterval(timer);
+	}, [cloudPipeline, pipelineRuns.length, readPipelineStatus]);
+	useEffect(() => {
+		window.addEventListener("lh:atlas-extraction-queued", readPipelineStatus);
+		return () => window.removeEventListener("lh:atlas-extraction-queued", readPipelineStatus);
+	}, [readPipelineStatus]);
 	// PUSH (S7, 2026-10-02): the standing 2s poll is RETIRED — the
 	// extraction registry announces every phase transition and every
 	// finish (activity-changed), so each read lands exactly when truth
@@ -1431,6 +1460,17 @@ export function GraphView({
 		});
 	}, [snapshot, isEmpty, resolvedMode, colors]);
 
+	// Practice rings: a channel of their own, because setData would restart
+	// the sim. Theme changes repaint them like the data feed.
+	useEffect(() => {
+		const marks = ringsShown ? new Map([...practiceByIdea].map(([id, results]) => [id, results[0]!.mark])) : null;
+		rendererRef.current?.setPracticeMarks(marks, {
+			solved: tokenHex(PRACTICE_MARK_TOKENS.solved),
+			hints: tokenHex(PRACTICE_MARK_TOKENS.hints),
+			missed: tokenHex(PRACTICE_MARK_TOKENS.missed),
+		});
+	}, [practiceByIdea, ringsShown, isEmpty, resolvedMode, colors]);
+
 	// Feed #2 — settings: just marks the frame dirty. No rebuild, no
 	// re-layout, no camera touch (the whole point of the new renderer).
 	const deferredSettings = useDeferredValue(settings);
@@ -1477,10 +1517,10 @@ export function GraphView({
 			{isEmpty ? (
                 <div className="knowledge-welcome atlas-empty-wrap"><AtlasEmptyState /></div>
 			) : (
-				<div ref={containerRef} className="relative h-full w-full">
+				<div ref={containerRef} className="relative flex h-full w-full flex-col">
 					{/* THE single canvas: every layer (hulls, edges, nodes, both
 					    label systems, hover) draws into it, once per frame. */}
-					<canvas ref={canvasRef} className="block h-full w-full touch-none" />
+					<canvas ref={canvasRef} className="block min-h-0 w-full flex-1 touch-none" />
 					{/* The context menu's anchor: a zero-size point at the
 					    right-click position (canvas-relative == container-relative,
 					    the canvas fills this div). */}
@@ -1490,6 +1530,7 @@ export function GraphView({
 							style={{ position: "absolute", left: ctxNode.x, top: ctxNode.y, width: 0, height: 0 }}
 						/>
 					)}
+					{practiceByIdea.size > 0 && <PracticeKey shown={ringsShown} onChange={setRingsShown} />}
 				</div>
 			)}
 
@@ -1624,6 +1665,7 @@ export function GraphView({
 					className="lh-no-drag absolute z-10 w-80 max-w-[calc(100%-1rem)] lh-pop bg-popover p-4 text-left"
 				>
 					<NodeCardText name={selected.node.name} statement={selected.node.statement} />
+					<PracticeList results={practiceByIdea.get(selected.node.id)} />
 					{selected.sourceIds.length > 0 ? (
 						<div className="mt-3 flex flex-col gap-1">
 							<div className="text-xs text-muted-foreground">Sessions</div>

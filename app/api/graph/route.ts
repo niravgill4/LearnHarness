@@ -11,6 +11,14 @@ export async function GET() {
  if (!user) return Response.json({ error: "Sign in to continue." }, { status: 401 });
  const cloud = await restoreGraphFromCloud(user.id, supabase);
  if (!cloud) return Response.json({ error: "Your knowledge graph could not be loaded." }, { status: 503 });
+ const noteIds = new Set(cloud.sources.map(source => source.id));
+ const chatIds = [...new Set(cloud.nodes.flatMap(node => node.provenance.map(point => point.chatId)))].filter(id => !noteIds.has(id));
+ const titles = new Map<string, string>();
+ for (let offset = 0; offset < chatIds.length; offset += 100) {
+  const { data, error } = await supabase.from("chats").select("id,title").eq("user_id", user.id).in("id", chatIds.slice(offset, offset + 100));
+  if (error) return Response.json({ error: "Atlas lesson sources could not be loaded." }, { status: 503 });
+  for (const chat of data) titles.set(chat.id, chat.title);
+ }
  // Account-scoped database rows are the entire snapshot. Never merge the
  // process-global filesystem cache into an authenticated user's graph.
  const snapshot = graphSnapshot({
@@ -21,6 +29,6 @@ export async function GET() {
    readPositions: () => cloud.positions,
   },
   chatStore: { ...stores.chatStore, getChat: () => null },
- });
+ }, {}, titles);
  return Response.json(snapshot, { headers: { "Cache-Control": "no-store" } });
 }

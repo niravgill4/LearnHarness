@@ -92,6 +92,7 @@ async function requestExtract(chatId: string): Promise<boolean> {
 			body: JSON.stringify({ chatId }),
 		});
 		if (!res.ok && res.status !== 409) return false;
+		window.dispatchEvent(new Event("lh:atlas-extraction-queued"));
 		return true; // 202 started, or 409 already-running — both "running"
 	} catch {
 		return false;

@@ -275,6 +275,43 @@ after(() => {
 });
 
 describe("teacher chat flow (scripted model)", () => {
+	it("uses the saved setup to skip the diagnostic and configure the first teaching turn", async () => {
+		for (const [probingTime, expected] of [
+			["Skip probing (dive straight into teaching)", true],
+			["0 minutes", true],
+			["3 minutes", false],
+		] as const) {
+			const chat = createConfiguredChat("Teach session setup");
+			createdChats.push(chat.id);
+			const saved = chatStore.getChat(chat.id)!;
+			chatStore.saveSettings(chat.id, {
+				...saved.settings,
+				teachingSetup: { probingTime, learningTime: "25 minutes", methods: ["free-response", "pictures-diagrams"] },
+			});
+			const { engine } = scriptedTeacher(() => [() => fauxAssistantMessage([fauxText("Let’s start.")])]);
+			let built = false;
+			await drainTurn(post(chat.id, { type: "text", text: "Teach me about the solar system" }), opts => {
+				built = true;
+				assert.equal(opts.teaching, expected);
+				assert.equal(opts.teachingSetup?.learningTime, "25 minutes");
+				assert.deepEqual(opts.teachingSetup?.methods, ["free-response", "pictures-diagrams"]);
+				const agent = createTeacherAgent({
+					chatId: chat.id, chatStore, jobStore, spawn: () => {},
+				}, { ...opts, engine });
+				assert.match(agent.state.systemPrompt, /25 minutes/);
+				assert.match(agent.state.systemPrompt, /Pictures and Diagrams/);
+				if (expected) {
+					assert.match(agent.state.systemPrompt, /skipped the upfront diagnostic/);
+					assert.ok(agent.state.tools.some(tool => tool.name === "explain"));
+					assert.ok(!agent.state.tools.some(tool => tool.name === "quiz" || tool.name === "probe_done"));
+				}
+				return agent;
+			});
+			assert.ok(built);
+			assert.equal(chatStore.listChats().find(entry => entry.id === chat.id)?.phase, expected ? "plan" : "probe");
+		}
+	});
+
 	it("quiz tool call persists as a pending part; the answer continues the lesson", async () => {
 		const { engine, calls } = scriptedTeacher(defaultLesson);
 		const chat = createConfiguredChat("Test: solar system");

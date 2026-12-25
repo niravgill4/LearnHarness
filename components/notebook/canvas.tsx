@@ -11,6 +11,7 @@ import {
 } from "@/lib/notebook-camera";
 import type { NotePage, InkStroke, InkPoint } from "@/lib/notebook";
 import { paintInk, type InkTool } from "./ink";
+import { bindInkSurface, smoothInkPressure, usesNativeInkNavigation } from "@/lib/ink-surface";
 import { Maximize2Icon, Minimize2Icon, MinusIcon, PlusIcon, ScanIcon } from "lucide-react";
 
 export function NotebookCanvas({
@@ -209,6 +210,27 @@ export function NotebookCanvas({
 		return () => host.removeEventListener("wheel", wheel);
 	}, [key]);
 	useEffect(() => {
+		const host = viewport.current;
+		if (!host) return;
+		return bindInkSurface(host, {
+			drawing: () => latest.current.mode !== "write",
+			penActive: () => gesture.current?.type === "pen",
+			panWithOneFinger: () => latest.current.mode === "hand" || !latest.current.finger,
+			onPinchStart: () => {
+				if (gesture.current?.type !== "touch") return;
+				gesture.current = null;
+				latest.current.onBusy(false);
+				schedule();
+			},
+			onNavigate: (before, after) => {
+				const view = camera.current;
+				changeCamera(before.length === 2 && after.length === 2 ? pinchCamera(view, before, after) : {
+					...view, x: view.x + after[0].x - before[0].x, y: view.y + after[0].y - before[0].y,
+				});
+			},
+		});
+	}, [key]);
+	useEffect(() => {
 		let print: HTMLDivElement | null = null;
 		const before = () => {
 			print?.remove();
@@ -277,7 +299,7 @@ export function NotebookCanvas({
 	): InkPoint {
 		return {
 			...worldPoint(camera.current, local(event, sample)),
-			p: event.pointerType === "pen" && sample.pressure ? sample.pressure : 0.5,
+			p: event.pointerType === "pen" ? smoothInkPressure(sample.pressure) : 0.5,
 		};
 	}
 	function end(event: InkEvent & Pick<globalThis.PointerEvent, "pointerId" | "type">) {
@@ -341,15 +363,13 @@ export function NotebookCanvas({
 				className={`nb-viewport paper-${page.paper} mode-${mode}${moving ? " is-moving" : ""}`}
 				aria-label="Infinite notebook canvas"
 				onPointerDownCapture={(event) => {
-					// 1. Palm rejection: if Apple Pencil is active, or was used recently, or contact patch is large, drop touch completely
 					if (event.pointerType === "touch") {
+						if ((mode === "hand" || (mode === "draw" && !finger)) && usesNativeInkNavigation()) return;
 						const isPalm = (event.width && event.width > 24) || (event.height && event.height > 24);
-						const penCooldown = 160;
 						if (
 							activePen.current !== null ||
 							gesture.current?.type === "pen" ||
-							Date.now() - lastPenTime.current < penCooldown ||
-							isPalm
+							(mode === "draw" && finger && (Date.now() - lastPenTime.current < 160 || isPalm))
 						) {
 							event.preventDefault();
 							event.stopPropagation();
@@ -403,25 +423,6 @@ export function NotebookCanvas({
 
 					// 3. Touch handling
 					if (event.pointerType === "touch") {
-						// In draw mode with finger drawing OFF:
-						// Touches are NEVER drawing strokes. Only two-finger pinch-to-zoom is supported with separated contacts.
-						if (mode === "draw" && !finger) {
-							pointers.current.set(event.pointerId, local(event));
-							if (pointers.current.size >= 2) {
-								const pts = [...pointers.current.values()];
-								const dist = Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y);
-								if (dist >= 45) {
-									event.preventDefault();
-									event.stopPropagation();
-									panning.current = true;
-									setMoving(true);
-									return;
-								}
-							}
-							event.preventDefault();
-							return;
-						}
-
 						pointers.current.set(event.pointerId, local(event));
 
 						// Two or more touches: pinch zoom
@@ -444,7 +445,7 @@ export function NotebookCanvas({
 						const editable = (event.target as Element).closest(".nb-text-block,input,.nb-start-writing");
 
 						// In hand mode or navigating without editing
-						if (mode === "hand" || (!editable && mode === "write")) {
+						if (mode === "hand" || (mode === "draw" && !finger) || (!editable && mode === "write")) {
 							event.preventDefault();
 							try {
 								viewport.current!.setPointerCapture(event.pointerId);
@@ -499,15 +500,11 @@ export function NotebookCanvas({
 					schedule();
 				}}
 				onPointerMoveCapture={(event) => {
-					// Palm rejection: if pencil is active or was used recently, completely drop touch movements
 					if (event.pointerType === "touch") {
-						const isPalm = (event.width && event.width > 24) || (event.height && event.height > 24);
-						const penCooldown = 160;
+						if ((mode === "hand" || (mode === "draw" && !finger)) && usesNativeInkNavigation()) return;
 						if (
 							activePen.current !== null ||
-							gesture.current?.type === "pen" ||
-							Date.now() - lastPenTime.current < penCooldown ||
-							isPalm
+							gesture.current?.type === "pen"
 						) {
 							event.preventDefault();
 							event.stopPropagation();
@@ -525,6 +522,7 @@ export function NotebookCanvas({
 							next = local(event);
 						pointers.current.set(event.pointerId, next);
 						if (before.length >= 2) {
+							if (event.pointerType === "touch" && mode !== "write" && usesNativeInkNavigation()) return;
 							event.preventDefault();
 							event.stopPropagation();
 							changeCamera(
@@ -555,7 +553,7 @@ export function NotebookCanvas({
 						const next = point(event, sample);
 						const previous = points.at(-1)!;
 						if (next.x === previous.x && next.y === previous.y) continue;
-						if (event.pointerType === "pen") next.p = previous.p * 0.35 + next.p * 0.65;
+						if (event.pointerType === "pen") next.p = smoothInkPressure(sample.pressure, previous.p);
 						if (points.length < 14_999) points.push(next);
 						else points[points.length - 1] = next;
 					}

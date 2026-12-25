@@ -8,10 +8,25 @@
  * a missing chat record still reports the run.
  */
 import { chatStore, extractionStatuses } from "@/src/server";
+import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+	const cloud = await createClient();
+	if (cloud) {
+		const { data: { user } } = await cloud.auth.getUser();
+		if (!user) return Response.json({ error: "Sign in to view extraction status." }, { status: 401 });
+		const { data, error } = await cloud.from("cloud_tasks").select("id,chat_id,status,created_at,chats(title)").eq("user_id", user.id)
+			.eq("kind", "extraction").in("status", ["queued", "running"]).order("created_at").limit(100);
+		if (error) return Response.json({ error: "Atlas extraction status could not be loaded." }, { status: 503 });
+		return Response.json({ cloud: true, runs: data.map(task => ({
+			id: task.id, chatId: task.chat_id,
+			title: (task.chats as unknown as { title?: string } | null)?.title ?? "Lesson extraction",
+			phase: task.status === "queued" ? "waiting" : "extracting",
+			startedAt: Date.parse(task.created_at),
+		})) }, { headers: { "Cache-Control": "no-store" } });
+	}
 	const runs = extractionStatuses().map((run) => ({
 		// Unique row id (the registry job key: source id, or "src#i" for
 		// chunk jobs) — one source's rows share chatId, and React keys on

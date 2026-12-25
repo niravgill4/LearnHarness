@@ -37,7 +37,7 @@ import { SubagentSteerCard } from "@/components/artifacts/steer-card";
 import { LearningJourney } from "@/components/learning-studio";
 import { LessonLandscape, LessonTitle, PlanRail } from "@/components/lesson-frame";
 import { ComposerToolbarContext, ChatSessionComposer } from "@/components/composer";
-import { type AttachedImage } from "@/lib/file-attachments";
+import { studyAttachmentPayload, type StudyAttachment } from "@/lib/file-attachments";
 import { useEnterSubmits } from "@/components/enter-submits";
 import { blurAfterPointerClick } from "@/components/focus-hygiene";
 import { dockStateKey } from "@/components/dock-state-key";
@@ -273,6 +273,7 @@ export function Chat({
 	initiallyInFlight,
 	initiallyCompacting = false,
 	initialConfigured = false,
+	initialPhase = "probe",
 	kind = "teach",
 }: {
 	chatId: string;
@@ -284,6 +285,7 @@ export function Chat({
 	 *  renders no phase chip (no probe→teach arc applies) and a Practice
 	 *  tag rides the header instead. */
 	kind?: "teach" | "practice";
+	initialPhase?: "probe" | "plan";
 	initialPrompt?: string;
 	/** A teacher turn is running server-side but attached to no client
 	 * (navigated away mid-turn, returned while in flight). */
@@ -319,7 +321,7 @@ export function Chat({
 	const { manager: pluginManager } = usePlugins();
 	const [, submissionChanged] = useState(0);
 	const [preparationError, setPreparationError] = useState<string>();
-	const [attachedImages, setAttachedImages] = useState<AttachedImage[]>([]);
+	const [attachedImages, setAttachedImages] = useState<StudyAttachment[]>([]);
 	const [submissionRunner] = useState(() => new PluginSubmissionRunner(() => submissionChanged(n => n + 1)));
 	const [submissionModel] = useState(() => new SubmissionModelEpoch());
 	const submissionMounted = useRef(true);
@@ -634,7 +636,7 @@ export function Chat({
 	// A pending question can never precede its phase's seam in the transcript (the teacher's turn
 	// ends at the question call), so the session's current phase IS the
 	// question's phase.
-	const requiresReveal = pendingPlugin ? pendingPlugin.variant === "teach" && pendingPlugin.input.type === "check" : pending !== null && questionNeedsReveal(pending.tool, pending.input, phaseAt3(messages));
+	const requiresReveal = pendingPlugin ? pendingPlugin.variant === "teach" && pendingPlugin.input.type === "check" : pending !== null && questionNeedsReveal(pending.tool, pending.input, phaseAt3(messages, undefined, initialPhase));
 
 	/* The READING-THINKING channel (owner 2026-10-03): a draft field for
 	 * thinking while reading the teaching prose, mounted while a check waits
@@ -676,7 +678,7 @@ export function Chat({
 	// The phase at every message (one linear fold): the transcript draws a
 	// color-coded dotted divider at each boundary; the header chip reads the
 	// session's current phase.
-	const phases = useMemo(() => phaseTimeline(messages), [messages]);
+	const phases = useMemo(() => phaseTimeline(messages, initialPhase), [messages, initialPhase]);
 
 	const [composerDraftRevision, setComposerDraftRevision] = useState(0);
 	/* The composer draft ref is synchronous, so sends and dictation flushes
@@ -807,7 +809,7 @@ export function Chat({
 			}, attempt.accepted, undefined, attempt.refused);
 		});
 	};
-	const prepareText = (supplied?: string, openingAccepted?: () => void, beforePost?: (captured: string) => boolean, sourceImages?: import("@earendil-works/pi-ai").ImageContent[]) => {
+	const prepareText = (supplied?: string, openingAccepted?: () => void, beforePost?: (captured: string) => boolean, sourceImages?: import("@earendil-works/pi-ai").ImageContent[], sourceAttachments?: StudyAttachment[]) => {
 		const target = textTarget();
 		if (!target || pendingRef.current || pluginOwnsDock || activeProblemRef.current || compacting) return Promise.resolve(false);
 		if (!busyRef.current && zeroKeys) { setSetupOpen(true); return Promise.resolve(false); }
@@ -815,8 +817,9 @@ export function Chat({
 		let captured = "", capturedRevision = 0;
 		return runSubmission(target, () => {
 			capturedRevision = composerEditRevision.current;
-			const imagesToSubmit = sourceImages ?? attachedImages.map(img => ({ type: "image" as const, data: img.data, mimeType: img.mimeType }));
-			return { type: "text", content: { text: captured = supplied ?? textRef.current.trim(), images: imagesToSubmit } };
+			captured = supplied ?? textRef.current.trim();
+			const content = sourceImages ? { text: captured, images: sourceImages } : studyAttachmentPayload(sourceAttachments ?? attachedImages, captured);
+			return { type: "text", content };
 		}, () => submissionLive.current.ready && !pendingQuestionOf(submissionLive.current.nativeMessages) && !pendingPluginQuestionOf(submissionLive.current.nativeMessages) && !activeProblemOf(submissionLive.current.nativeMessages), async (prepared, attempt) => {
 			if (prepared.type !== "text") return false;
 			if (!prepared.content.text.trim() && !prepared.content.images.length) throw new Error("Message text or images are required. Your input has been kept.");
@@ -835,13 +838,16 @@ export function Chat({
 	};
 
 	const deliverOpeningPrompt = (prompt: string, captureNative = false) => {
-		const sourceImages=captureNative?attachedImages.map(({data,mimeType})=>({type:'image' as const,data,mimeType})):readOpeningPromptEntry(chatId)?.images;
-		if(!captureNative&&sourceImages?.length)setAttachedImages(sourceImages.map((image,i)=>({id:`note-${i}`,name:`Note image ${i+1}`,data:image.data,mimeType:image.mimeType})));
+		const entry = readOpeningPromptEntry(chatId);
+		const sourceAttachments = captureNative ? attachedImages : entry?.attachments;
+		const sourceImages = captureNative || sourceAttachments ? undefined : entry?.images;
+		if (sourceAttachments?.length) setAttachedImages(sourceAttachments);
+		else if(sourceImages?.length)setAttachedImages(sourceImages.map((image,i)=>({id:`note-${i}`,name:`Note image ${i+1}`,data:image.data,mimeType:image.mimeType})));
 		let submitted = prompt;
 		openingDraftRef.current = prompt;
 		// Persist uncertainty BEFORE the POST: another mount must restore,
 		// not race the still-arriving request. No storage means no auto-send.
-		if (!stashOpeningPrompt(chatId, prompt, true, sourceImages)) {
+		if (!stashOpeningPrompt(chatId, prompt, true, sourceImages, sourceAttachments)) {
 			applyText(prompt);
 			setOpeningError(true);
 			return;
@@ -857,7 +863,7 @@ export function Chat({
 			const saved = stashOpeningPrompt(chatId, captured, true);
 			if (!saved) setOpeningError(true);
 			return saved;
-		},sourceImages).then(accepted => {
+		},sourceImages,sourceAttachments).then(accepted => {
 			if (!accepted && openingMountedRef.current && openingDraftRef.current === prompt && !textRef.current) {
 				applyText(prompt);
 			}
@@ -879,7 +885,8 @@ export function Chat({
 				}
 				openingDraftRef.current = prompt!;
 				if (entry?.attempted || initiallyInFlight) {
-					if(entry?.images?.length)setAttachedImages(entry.images.map((image,i)=>({id:`note-${i}`,name:`Note image ${i+1}`,data:image.data,mimeType:image.mimeType})));
+					if (entry?.attachments?.length) setAttachedImages(entry.attachments);
+					else if(entry?.images?.length)setAttachedImages(entry.images.map((image,i)=>({id:`note-${i}`,name:`Note image ${i+1}`,data:image.data,mimeType:image.mimeType})));
 					applyText(prompt!); // Interrupted start: the learner explicitly resends.
 					return;
 				}
@@ -1595,7 +1602,7 @@ export function Chat({
 		return {
 			sessionId: chatId, kind: kind === "practice" ? "practice" : "teaching", title: titleText,
 			messages: nativeMessages, transcript: messages, status, reconciliation, busy, compacting,
-			phase: kind === "practice" ? "practice" : phases.at(-1) ?? "probe", contextTokens,
+			phase: kind === "practice" ? "practice" : phases.at(-1) ?? initialPhase, contextTokens,
 			queuedSteers: visibleQueuedSteers(steerQueue, nativeMessages), composer: { text: textRef.current },
 			input: readViewInput(),
 		};
@@ -1754,11 +1761,11 @@ export function Chat({
 							Practice
 						</span>
 					) : (
-						<PhaseChip phase={phases.at(-1) ?? "probe"} />
+						<PhaseChip phase={phases.at(-1) ?? initialPhase} />
 					)}
 					<PluginSessionTopBarActions readContext={actionContext} captureContext={captureActionContext} refreshRef={refreshPluginActions} />
 				</TopBar>
-                <LearningJourney phase={phases.at(-1) ?? "probe"} checking={!!pending || !!pendingPlugin} practice={kind === "practice"} />
+                <LearningJourney phase={phases.at(-1) ?? initialPhase} checking={!!pending || !!pendingPlugin} practice={kind === "practice"} />
 
 				<SessionFind scopeRef={sessionFindScopeRef} scrollContextRef={scrollContextRef} />
 				<div ref={sessionFindScopeRef} className="relative flex min-h-0 flex-1 overflow-hidden">
@@ -2085,7 +2092,7 @@ export function Chat({
 					readingThinking={readingThinkingSeed.value}
 					readingThinkingRevision={readingThinkingSeed.revision}
 					onReadingThinking={(value) => { applyReadingThinking(value); if (pendingPlugin) pluginQuestionDraft(pendingPlugin).readingThinking = value; }}
-					phase={phases.at(-1) ?? "probe"}
+					phase={phases.at(-1) ?? initialPhase}
 					turns={turns}
 					contextTokens={contextTokens}
 					cliContextWindow={cliContextWindowOf(nativeMessages)}

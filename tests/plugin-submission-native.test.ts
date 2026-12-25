@@ -3,7 +3,7 @@ import { after, test } from "node:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { Worker } from "node:worker_threads";
+import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { createCanvas } from "@napi-rs/canvas";
 import { Type } from "typebox";
 import type { PluginQuestionSnapshot } from "../src/core/plugin-questions.ts";
@@ -51,20 +51,18 @@ function dimensions(value: Readonly<ImageContent>) {
 	const decoded = photon.PhotonImage.new_from_byteslice(Buffer.from(value.data, "base64"));
 	try { return [decoded.get_width(), decoded.get_height()]; } finally { decoded.free(); }
 }
-// Observe the real image worker boundary, not timing or a replacement processor.
-// The mutation happens after capture and before its async processing returns.
+// Observe the real image child process starting, not timing or a replacement
+// processor. The mutation happens after capture and before processing returns.
 async function duringProcessing<T>(mutate: () => void, run: () => Promise<T>): Promise<T> {
-	const original = Worker.prototype.postMessage;
 	let observed = false;
-	Worker.prototype.postMessage = function (this: Worker, ...args: Parameters<typeof original>) {
-		Worker.prototype.postMessage = original;
+	const started = () => {
+		unsubscribe("child_process", started);
 		observed = true;
-		const result = original.apply(this, args);
 		mutate();
-		return result;
 	};
+	subscribe("child_process", started);
 	try { const result = await run(); assert(observed, "must exercise real asynchronous image processing"); return result; }
-	finally { Worker.prototype.postMessage = original; }
+	finally { unsubscribe("child_process", started); }
 }
 function builtinPose(id = "pose", two = false): LhMessage {
 	return { ...fauxAssistantMessage([
