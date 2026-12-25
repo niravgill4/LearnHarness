@@ -9,7 +9,7 @@ const nextConfig: NextConfig = {
 	env: { LH_VERSION: pkg.version, LH_HOMEPAGE: pkg.homepage },
 	// The names the API accepts (src/server/desktop-access.ts), so one setting
 	// covers both. Never a wildcard: anyone can get a name under a tunnel domain.
-	allowedDevOrigins: (process.env.LH_ALLOWED_HOSTS ?? "").split(",").map((name) => name.trim().toLowerCase()).filter(Boolean),
+	allowedDevOrigins: (process.env.LH_ALLOWED_HOSTS ?? "").split(",").map((name) => name.trim().toLowerCase()).filter((name) => name && !name.includes("*")),
 	// Leave multipart headroom above the 25 MiB file allowance. This is a
 	// proxy buffer, not a rejection gate: the import route also bounds reads,
 	// validates actual file bytes and handles incomplete multipart bodies.

@@ -54,6 +54,13 @@ describe("browser-only Host check", () => {
 		}
 	});
 
+	it("gives the dev server the listed names without any wildcard", async () => {
+		await withEnv({ ...browserEnv, LH_ALLOWED_HOSTS: "*, *.ngrok.io, **.example.com, Mymac.local" }, async () => {
+			const { default: config } = await import("../next.config");
+			assert.deepEqual(config.allowedDevOrigins, ["mymac.local"]);
+		});
+	});
+
 	it("LH_ALLOWED_HOSTS adds exact names, case-insensitive, port ignored, no wildcards", () => {
 		const env = { LH_ALLOWED_HOSTS: " mymac.local, Proxy.Example.com ," };
 		assert.equal(browserHostAllowed("mymac.local:3000", env), true);
