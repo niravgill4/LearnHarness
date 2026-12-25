@@ -14,6 +14,7 @@
  */
 import { parseSideAskInput, SideChatInputError } from "@/src/core";
 import { sideChats } from "@/src/server";
+import { withAccountKeys } from "@/lib/supabase/account-context";
 
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
 	const { id } = await ctx.params;
@@ -31,5 +32,5 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
 		if (err instanceof SideChatInputError) return Response.json({ error: err.message }, { status: 400 });
 		throw err;
 	}
-	return sideChats.ask(id, input);
+	return withAccountKeys(() => sideChats.ask(id, input));
 }

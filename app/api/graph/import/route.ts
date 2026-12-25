@@ -32,7 +32,7 @@ import {
 	type ModelsSettings,
 	type UserSettings,
 } from "@/src/core";
-import { createClient } from "@/lib/supabase/server";
+import { requestAccount } from "@/lib/supabase/request-account";
 import { readProfileKeys } from "@/lib/supabase/profile-keys";
 import { profileModelSlots } from "@/lib/onboarding";
 
@@ -117,30 +117,27 @@ export async function POST(request: Request) {
 	const results: ImportResult[] = [];
 	const queue = files.map((file, requestIndex) => ({ file, requestIndex, filePath: paths[requestIndex]! }));
 	
-	const supabase = await createClient();
-	let userId = "";
+	const account = await requestAccount();
+	if (account instanceof Response) return account;
+	const { client, user } = account;
 	let userKeys: Record<string, string> = {};
 	let userSettings: UserSettings | undefined;
-	if (supabase) {
-		const { data: { user } } = await supabase.auth.getUser();
-		if (user) {
-			userId = user.id;
-			const { data: profile } = await supabase
-				.from("profiles")
-				.select("encrypted_keys, model_settings")
-				.eq("id", user.id)
-				.single();
-			if (profile?.encrypted_keys) {
-				userKeys = readProfileKeys(profile.encrypted_keys);
-			}
-			if (profile?.model_settings) {
-				const baseSettings = settingsStore.readSettings() ?? { version: 1 };
-				userSettings = {
-					...baseSettings,
-					version: baseSettings.version ?? 1,
-					models: profileModelSlots(profile.model_settings) as ModelsSettings,
-				};
-			}
+	if (client) {
+		const { data: profile } = await client
+			.from("profiles")
+			.select("encrypted_keys, model_settings")
+			.eq("id", user.id)
+			.single();
+		if (profile?.encrypted_keys) {
+			userKeys = readProfileKeys(profile.encrypted_keys);
+		}
+		if (profile?.model_settings) {
+			const baseSettings = settingsStore.readSettings() ?? { version: 1 };
+			userSettings = {
+				...baseSettings,
+				version: baseSettings.version ?? 1,
+				models: profileModelSlots(profile.model_settings) as ModelsSettings,
+			};
 		}
 	}
 
@@ -178,8 +175,8 @@ export async function POST(request: Request) {
 		await Promise.all(workers);
 	};
 
-	if (userId) {
-		await userAuthStorage.run({ userId, keys: userKeys, settings: userSettings }, runWorkers);
+	if (user) {
+		await userAuthStorage.run({ userId: user.id, keys: userKeys, settings: userSettings }, runWorkers);
 	} else {
 		await runWorkers();
 	}

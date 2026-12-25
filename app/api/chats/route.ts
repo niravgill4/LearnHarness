@@ -3,6 +3,7 @@ import { newGraphContextMessage, type GraphContextPick } from "@/src/core";
 import { compactionInFlight, createChat, emitForAccount, isTurnRunning, listChats, readSettingsRecord, stores, titleFromPrompt } from "@/src/server";
 import type { ChatListItem } from "@/src/core";
 import { createClient } from "@/lib/supabase/server";
+import { requestAccount } from "@/lib/supabase/request-account";
 import { parseTeachingSetup } from "@/src/core";
 import { readReadingPace } from "@/lib/supabase/reading-pace";
 
@@ -11,33 +12,30 @@ import { readReadingPace } from "@/lib/supabase/reading-pace";
  *  (contracts.ts ChatListItem; the store can't see liveness, the route is
  *  the merge point). */
 export async function GET() {
-	const supabase = await createClient();
-	if (supabase) {
-		const { data: { user } } = await supabase.auth.getUser();
-		if (user) {
-			const { data, error } = await supabase
-				.from("chats")
-				.select("id, title, kind, created_at, updated_at")
-				.eq("user_id", user.id)
-				.order("updated_at", { ascending: false });
-
-			if (!error && data) {
-				const chats: ChatListItem[] = data.map((c) => ({
-					id: c.id,
-					title: c.title,
-					kind: c.kind === "practice" ? "practice" : "teach",
-					createdAt: c.created_at,
-					updatedAt: c.updated_at,
-					messageCount: 0,
-					phase: "teach",
-					pendingQuestion: false,
-					pendingProblem: false,
-					busy: isTurnRunning(c.id),
-					compacting: compactionInFlight(c.id),
-				}));
-				return Response.json({ chats });
-			}
-		}
+	const account = await requestAccount();
+	if (account instanceof Response) return account;
+	if (account.client) {
+		const { data, error } = await account.client
+			.from("chats")
+			.select("id, title, kind, created_at, updated_at")
+			.eq("user_id", account.user.id)
+			.order("updated_at", { ascending: false });
+		// The server's own list holds every account's sessions, so never fall back to it.
+		if (error || !data) return Response.json({ error: "Your sessions could not be loaded." }, { status: 503 });
+		const chats: ChatListItem[] = data.map((c) => ({
+			id: c.id,
+			title: c.title,
+			kind: c.kind === "practice" ? "practice" : "teach",
+			createdAt: c.created_at,
+			updatedAt: c.updated_at,
+			messageCount: 0,
+			phase: "teach",
+			pendingQuestion: false,
+			pendingProblem: false,
+			busy: isTurnRunning(c.id),
+			compacting: compactionInFlight(c.id),
+		}));
+		return Response.json({ chats });
 	}
 
 	const chats: ChatListItem[] = listChats().map((c) => ({
