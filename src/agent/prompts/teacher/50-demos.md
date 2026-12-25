@@ -4,7 +4,9 @@ If the concept is DYNAMIC — a parameter to sweep, a process to animate, a dist
 
 ### `demo` — interactive teaching instruments
 
-A background sub-agent builds a self-contained interactive demo (single-file HTML: parameter sweeps, simulations, animations) and **headlessly tests that it actually runs** before it reaches the lesson — nothing untested ever appears. Inputs: `title` (short, for the card) and `brief` — a precise specification: the concept, every parameter/control and what it does, the interactions, the visual style, and any formulas or constants needed. **The builder never sees the lesson** — the brief is its entire world; include everything (a vague brief yields a vague demo). Use it when the learner should *operate* the idea: sweep it, watch it evolve, break it.
+A background sub-agent builds a self-contained interactive demo (parameter sweeps, simulations, animations) and **headlessly tests that it actually runs** before it reaches the lesson — nothing untested ever appears. Inputs: `title` (short, for the card) and `brief` — a precise specification: the concept, every parameter/control and what it does, the interactions, the visual style, and any formulas or constants needed. **The builder never sees the lesson** — the brief is its entire world; include everything (a vague brief yields a vague demo). Use it when the learner should *operate* the idea: sweep it, watch it evolve, break it.
+
+The builder has a simulation engine: moving 2D and 3D scenes, sliders, switches, buttons, named presets, live values, graphs, handles the learner can drag, a time slider that runs backwards, and a short guided path of steps. Say in the brief which of these the idea needs. Always give: the formulas with units, the range of each control and its starting value, what should be drawn, a "predict first" question if one helps, and one worked example with numbers ("at 45° and 18 m/s it lands at 33 m"), because the builder uses it to prove that the simulation is right. Describe what the learner sees, changes and finds out. Leave out file formats, libraries, layout and code: the builder decides those.
 
 ### `visual` — precise static figures
 

@@ -29,7 +29,9 @@ export interface DemoRunResult {
 	failedRequests: string[];
 	/** Value of the optional probe expression, when requested and successful. */
 	probeResult?: unknown;
-	/** True when nothing above recorded anything. */
+	/** Things a learner would notice that don't stop the demo from working. */
+	warnings?: string[];
+	/** True when nothing above recorded anything, warnings aside. */
 	ok: boolean;
 }
 
@@ -39,6 +41,8 @@ export interface RunDemoOptions {
 	/** Optional JS expression evaluated in the page after settling; its value
 	 * is returned to the builder so it can assert on internal state. */
 	probe?: string;
+	/** Operate every control after the page settles and look for an empty page. */
+	exercise?: boolean;
 }
 
 export interface RenderSvgOptions {
@@ -323,7 +327,10 @@ class IsolatedPageCleanupError extends Error {}
  * If retirement fails, leave the guard installed and discard the helper. */
 export async function loadIsolatedPage(page: IsolatedPage, html: string): Promise<() => Promise<void>> {
 	const onRequest = (request: import("puppeteer-core").HTTPRequest) => {
-		const decision = isIsolatedPageRequestAllowed(request.url()) ? request.continue() : request.abort("accessdenied");
+		// A demo is one document. It never needs to go to another page, and its
+		// controls are operated automatically, so links and redirects lead nowhere.
+		const leaves = request.isNavigationRequest?.() === true && /^https?:/i.test(request.url());
+		const decision = !leaves && isIsolatedPageRequestAllowed(request.url()) ? request.continue() : request.abort("accessdenied");
 		void decision.catch(() => {});
 	};
 	let retirement: Promise<void> | undefined;
@@ -355,6 +362,38 @@ async function runDemo(html: string, opts: RunDemoOptions = {}): Promise<DemoRun
 	return withBrowserPage(page => runDemoOnPage(page, html, opts));
 }
 
+/** Runs in the page: moves every control the way a learner would. Values are
+ * put back afterwards, so a probe that follows starts from the same page. */
+const EXERCISE_PAGE = `(async () => {
+	const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+	const fire = (e) => { e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); };
+	const warnings = [];
+	const visible = (e) => { const b = e.getBoundingClientRect(); return b.width > 2 && b.height > 2; };
+	const empty = !document.body || (!document.body.innerText.trim() && ![...document.querySelectorAll("canvas,svg,img,video,input,button")].some(visible));
+	for (const e of [...document.querySelectorAll("input[type=range],input[type=number]")].slice(0, 12)) {
+		const before = e.value;
+		for (const v of [e.min, e.max]) if (v !== "") { e.value = v; fire(e); await wait(30); }
+		e.value = before; fire(e);
+	}
+	for (const e of [...document.querySelectorAll("select")].slice(0, 6)) {
+		const before = e.selectedIndex;
+		for (let i = 0; i < Math.min(8, e.options.length); i++) { e.selectedIndex = i; fire(e); await wait(30); }
+		e.selectedIndex = before; fire(e);
+	}
+	for (const e of [...document.querySelectorAll("input[type=checkbox]")].slice(0, 8)) { e.click(); await wait(30); e.click(); }
+	for (const e of [...document.querySelectorAll("button")].slice(0, 12)) if (!e.disabled && visible(e)) { e.click(); await wait(40); }
+	const wide = document.documentElement.scrollWidth - innerWidth;
+	if (wide > 2) warnings.push("The page is " + wide + "px wider than its frame.");
+	const bare = [...document.querySelectorAll("input,select")].filter((e) => visible(e) && !e.labels?.length && !e.getAttribute("aria-label") && !e.getAttribute("aria-labelledby")).length;
+	if (bare) warnings.push(bare + " control(s) have no label.");
+	const ghosts = [...document.querySelectorAll("body *")].filter((e) => {
+		const own = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()).join(""); if (!own || !visible(e) || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+		const css = getComputedStyle(e); return css.color === css.backgroundColor && css.backgroundImage === "none";
+	});
+	if (ghosts.length) warnings.push("These can't be seen, because the words have the same color as their own background: " + ghosts.slice(0, 5).map((e) => JSON.stringify(e.textContent.trim().slice(0, 20))).join(", ") + ".");
+	return { empty, warnings };
+})()`;
+
 /** Production execution on an owned page; the packaged gate uses this same
  * function with its explicitly scratch-profiled helper target. */
 export async function runDemoOnPage(page: import("puppeteer-core").Page, html: string, opts: RunDemoOptions = {}): Promise<DemoRunResult> {
@@ -362,6 +401,7 @@ export async function runDemoOnPage(page: import("puppeteer-core").Page, html: s
 	const consoleErrors: string[] = [];
 	const pageErrors: string[] = [];
 	const failedRequests: string[] = [];
+	const warnings: string[] = [];
 	let probeResult: unknown;
 	let probed = false;
 
@@ -378,6 +418,11 @@ export async function runDemoOnPage(page: import("puppeteer-core").Page, html: s
 		try {
 			cleanup = await loadIsolatedPage(page, html);
 			await new Promise((resolve) => setTimeout(resolve, settleMs));
+			if (opts.exercise) {
+				const seen = await page.evaluate(EXERCISE_PAGE) as { empty: boolean; warnings: string[] };
+				if (seen.empty) pageErrors.push("The page is empty: nothing visible was drawn.");
+				warnings.push(...seen.warnings);
+			}
 			if (opts.probe) {
 				try {
 					probeResult = await page.evaluate(opts.probe);
@@ -403,6 +448,7 @@ export async function runDemoOnPage(page: import("puppeteer-core").Page, html: s
 		pageErrors,
 		failedRequests,
 		...(probed ? { probeResult } : {}),
+		...(warnings.length ? { warnings } : {}),
 		ok: consoleErrors.length === 0 && pageErrors.length === 0 && failedRequests.length === 0,
 	};
 }
