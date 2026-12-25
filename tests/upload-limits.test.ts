@@ -35,6 +35,9 @@ describe("upload limits", () => {
 		assert.equal(await withinStorage(admin, "a", 1), false);
 		assert.equal(await withinStorage(admin, "b", 1), true);
 	});
+	it("allows 30 uploads and 10 slide conversions a day", () => {
+		assert.deepEqual(DAILY_LIMITS, { upload: 30, conversion: 10 });
+	});
 	it("holds the daily cap when requests arrive together, per account", async () => {
 		const { admin } = storage();
 		const taken = await Promise.all(Array.from({ length: 60 }, () => takeDailySlot(admin, "a", "upload")));

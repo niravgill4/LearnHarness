@@ -20,7 +20,8 @@
  * healthy. The dock's chips + graph refetch track progress live through
  * /api/graph/status, as with session runs.
  */
-import { convertPdf, extraction, joinPages, NotesImportError, sourceDirectory, userAuthStorage } from "@/src/server";
+import { convertPdf } from "@/lib/isolated-parse";
+import { extraction, joinPages, NotesImportError, sourceDirectory, userAuthStorage } from "@/src/server";
 import { IMPORT_EXTENSIONS, MAX_IMPORT_BODY_BYTES, MAX_IMPORT_BYTES, UNSUPPORTED_TYPE_MESSAGE, validNotesPath } from "@/lib/notes-import-limits.ts";
 import { FormBodyLimitError, readBoundedFormData } from "@/lib/bounded-form-data.ts";
 import {
@@ -63,14 +64,14 @@ const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d]; // "%PDF-"
 type NotesFile = { kind: "notes"; text: string; notice?: string } | { kind: "refused"; error: string };
 
 /** A PDF becomes page-marked Markdown; any other accepted file is read as text. */
-async function readNotesFile(file: File): Promise<NotesFile> {
+async function readNotesFile(file: File, signal: AbortSignal): Promise<NotesFile> {
 	if (!IMPORT_EXTENSIONS.test(file.name)) return { kind: "refused", error: UNSUPPORTED_TYPE_MESSAGE };
 	const bytes = new Uint8Array(await file.arrayBuffer());
 	if (!PDF_MAGIC.every((byte, i) => bytes[i] === byte)) {
 		if (bytes.subarray(0, 8192).includes(0)) return { kind: "refused", error: "This file isn't plain text." };
 		return { kind: "notes", text: new TextDecoder().decode(bytes) };
 	}
-	const pdf = await convertPdf(bytes, MAX_PDF_PAGES);
+	const pdf = await convertPdf(bytes, MAX_PDF_PAGES, { signal });
 	switch (pdf.kind) {
 		case "unreadable":
 			return { kind: "refused", error: "Could not open this PDF." };
@@ -145,7 +146,7 @@ export async function POST(request: Request) {
 				if (!next) return;
 				const { file, requestIndex, filePath } = next;
 				try {
-					const notes = await readNotesFile(file);
+					const notes = await readNotesFile(file, request.signal);
 					if (notes.kind === "refused") {
 						results.push({ filePath, requestIndex, outcome: "failed", ok: false, error: notes.error });
 						continue;

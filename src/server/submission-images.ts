@@ -1,11 +1,23 @@
 import type { ImageContent } from "@earendil-works/pi-ai";
 import type { PiEngine } from "../agent/models.ts";
 import { detectSupportedImageMimeType, processImage } from "../agent/image-processing/index.ts";
+import { checkImageDimensions } from "../agent/tools/learner-image-dimensions.ts";
 import { validatePluginSubmissionImageArray, validatePluginSubmissionImages, type PluginSubmissionImages } from "../core/plugin-submissions.ts";
 import { ChatInputError } from "../core/input-events.ts";
 import { preparePluginProblemSubmissionImages, type PluginProblemSubmissionImages } from "../core/plugin-submissions.ts";
 
 type ImageEngine = Pick<PiEngine, "model">;
+
+/** Phone photos fit; larger images are refused. */
+const ATTACHED_IMAGE_LIMIT = { pixels: 50_000_000, side: 16_384 };
+
+// One image is decoded at a time.
+let decoding: Promise<unknown> = Promise.resolve();
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+	const next = decoding.then(work, work);
+	decoding = next.catch(() => {});
+	return next;
+}
 
 /** Only admission policy, not a second provider/model resolver. The caller
  * supplies the actual engine it will dispatch (or the captured live model). */
@@ -37,12 +49,18 @@ export async function prepareSubmissionImages(
 		const detected = detectSupportedImageMimeType(bytes) ?? (bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) ? "image/png" : null);
 		if (!bytes.length || bytes.toString("base64") !== image.data || detected !== image.mimeType)
 			throw new ChatInputError("Submitted image bytes do not match their declared format");
+		// Header only, before anything is decoded.
+		try { checkImageDimensions(bytes, image.mimeType, ATTACHED_IMAGE_LIMIT); }
+		catch (error) {
+			throw new ChatInputError(error instanceof Error && error.message.startsWith("Image exceeds")
+				? "This image is too large. Attach one under 50 megapixels." : "Could not prepare the submitted image. Your input has been kept.");
+		}
 		return { bytes, mimeType: image.mimeType };
 	});
 	const prepared: ImageContent[] = [];
 	for (const image of captured) {
 		try {
-			const result = await processImage(image.bytes, image.mimeType, { resizeOptions });
+			const result = await inTurn(() => processImage(image.bytes, image.mimeType, { resizeOptions }));
 			if (!result.ok) throw new Error("Image processing failed");
 			// Processor hints are not learner text; only normalized image bytes
 			// become accepted native content. Never substitute an omission marker.

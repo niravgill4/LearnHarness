@@ -7,7 +7,7 @@ import type { createAdminClient } from "./supabase/server.ts";
 type Admin = NonNullable<ReturnType<typeof createAdminClient>>;
 
 export const ACCOUNT_STORAGE_LIMIT = 250 * 1024 * 1024;
-export const DAILY_LIMITS = { upload: 10, conversion: 10 };
+export const DAILY_LIMITS = { upload: 30, conversion: 10 };
 // Longer than the 300s a conversion may run.
 const LEASE_MS = 315_000;
 export const STORAGE_FULL = "Your file storage is full, so this file was not accepted.";

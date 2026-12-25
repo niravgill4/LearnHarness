@@ -33,8 +33,7 @@ export async function POST(request: Request) {
 				return Response.json({ error: "Could not prepare this PDF. Check that it opens without a password and that the selected page range is valid." }, { status: 400 });
 			} finally { attachmentBusy = false; }
 		}
-		const controller = new AbortController();
-		const result = await converter.convert(request, controller.signal);
+		const result = await converter.convert(request, request.signal);
 		return Response.json(result);
 	} catch (err: any) {
 		return Response.json(

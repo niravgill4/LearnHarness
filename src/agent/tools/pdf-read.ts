@@ -3,7 +3,10 @@ import * as path from "node:path";
 import { Type } from "typebox";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { serverExecute } from "../tool-execute.ts";
-import { pdfExtract, pdfInfo, pdfProbe, pdfSearch } from "../subagents/pdf-ops.ts";
+// Downloaded PDFs are read in the parser process, like uploaded ones.
+import {
+	extractPdfFile as pdfExtract, pdfFileInfo as pdfInfo, probePdfFile as pdfProbe, searchPdfFile,
+} from "../../../lib/isolated-parse.ts";
 import { safeFetch } from "./safe-fetch.ts";
 
 /**
@@ -203,7 +206,7 @@ export function createPdfReadTools(dir: string): Record<string, AgentTool<any>> 
 				const scoped = scopedPath(dir, filePath);
 				if (!scoped) return `pdf_search failed: path must stay inside this job's download dir`;
 				try {
-					const { hits } = await pdfSearch(scoped, query, { literal: true });
+					const hits = await searchPdfFile(scoped, query);
 					return { hits };
 				} catch (err) {
 					return `pdf_search failed: ${err instanceof Error ? err.message : String(err)}`;
