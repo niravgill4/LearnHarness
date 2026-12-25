@@ -10,7 +10,7 @@ import { validateEmail } from "@/lib/validation/email";
 import { OnboardingShell } from "./onboarding-shell";
 
 const headings = {
-	signup: { lines: ["Your AI tutor and", "study workspace"], intro: "Learn at your own pace with guided lessons, take notes, and turn them into practice questions." },
+	signup: { lines: ["Stay curious", "until it clicks."], intro: "Learn at your own pace with an AI tutor, take notes, and turn them into practice questions." },
 	signin: { lines: ["Welcome back", "to your own space."], intro: "Pick up where curiosity left you." },
 };
 
