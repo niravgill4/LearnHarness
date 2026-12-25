@@ -3,6 +3,7 @@ import * as path from "node:path";
 import { PATHS, GRAPH_FORMAT_FILE, RENDER_SETTINGS_FILE } from "../../config.ts";
 import packageJson from "../../package.json";
 import { emit, subscribe } from "../core/events.ts";
+import { cloudMode } from "../core/cloud-mode.ts";
 import { createPluginAgentService } from "../agent/plugin-agents.ts";
 import { createPluginWorkerService } from "../agent/plugin-workers.ts";
 import { registerJobAbort, unregisterJobAbort } from "../agent/subagents/aborts.ts";
@@ -50,6 +51,8 @@ function runtime(): Runtime {
 		},
 	});
 	const installationErrors: Record<string, string> = Object.create(null);
+	// Runs submitted code with this process's environment: safe only on the learner's own computer.
+	if (cloudMode()) installationErrors["coding-questions"] = "Coding questions is not available in cloud mode.";
 	const host = createPluginHost({
 		directory: pluginDirectory, core, appVersion: packageJson.version, installationErrors,
 		// The process-global runtime owns one admission slot across all plugins
@@ -95,7 +98,7 @@ function runtime(): Runtime {
 		// Exclusive bootstrap sweep, including disabled packages whose services
 		// will not construct. Read-only job recovery never activates plugin code.
 		for (const [id, error] of Object.entries(recoverPluginTaskRecords(pluginDirectory, coreData))) {
-			installationErrors[id] = `Task recovery failed: ${error}`;
+			installationErrors[id] ??= `Task recovery failed: ${error}`;
 		}
 		await host.initialize();
 	});
