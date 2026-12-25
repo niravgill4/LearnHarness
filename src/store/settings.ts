@@ -25,6 +25,7 @@ import {
 	sanitizeUserSettings,
 	type UserSettings,
 } from "../core/settings.ts";
+import { cloudMode } from "../core/cloud-mode.ts";
 import type { SettingsStore } from "../core/ports.ts";
 import { writeFileAtomicSync } from "./atomic-write.ts";
 import { parseFileAccessSettings, type FileAccessSettingsResult } from "../core/file-access.ts";
@@ -113,7 +114,7 @@ export function readSettings(): UserSettings | null {
 
 /** Persist the record (sanitized). Returns what was written. */
 export function writeSettings(raw: unknown): UserSettings {
-	if (getActiveUserId()) throw new Error("Cloud account settings must be saved through the account-scoped database adapter");
+	if (getActiveUserId() || cloudMode()) throw new Error("Cloud account settings must be saved through the account-scoped database adapter");
 	const settings = sanitizeUserSettings(raw);
 	if (!settings) throw new Error("settings record must be a JSON object");
 	if (!readFileAccessSettings().ok && settings.agent?.fileAccess === undefined) {

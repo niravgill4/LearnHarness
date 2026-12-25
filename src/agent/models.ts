@@ -23,6 +23,7 @@ import { streamClaudeCode } from "./claude-code/stream.ts";
 import { nativeSubscriptionId, nativeSubscriptionModel } from "./subscription-bridge.ts";
 import { nativeSubscriptionStream } from "./subscription-stream.ts";
 import { AUTH_PROVIDER_KEYS, CUSTOM_PROVIDER } from "../core/auth-keys.ts";
+import { cloudMode } from "../core/cloud-mode.ts";
 import { getActiveUserKeys } from "../core/user-auth-context.ts";
 import { isFakeModel, healFakeModel } from "../core/contracts/models.ts";
 
@@ -222,6 +223,12 @@ export function piEngineForSpec(spec: ResolvedModelSpec, background: boolean | (
 				} else if (spec.provider === CUSTOM_PROVIDER.id && userKeys[CUSTOM_PROVIDER.envVar]) {
 					resolvedApiKey = userKeys[CUSTOM_PROVIDER.envVar];
 				}
+			}
+			// Without a key of the account's own, the provider library would look
+			// for one in the server's environment, which belongs to the operator.
+			// ChatGPT is exempt: it takes its credentials from the account itself.
+			if (resolvedApiKey === undefined && spec.provider !== "chatgpt" && (userKeys !== null || cloudMode())) {
+				return lazyStream(requestModel, async () => { throw new Error(`No API key is saved for ${spec.provider}.`); });
 			}
 			const requestOptions = {
 				...options,

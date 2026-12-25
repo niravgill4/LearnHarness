@@ -17,7 +17,9 @@ export function connectionScopeCurrent(provider: string, scope: AdmissionScope):
 	if (provider === "chatgpt") return chatGPTScopeCurrent(scope);
 	const native = nativeSubscriptionId(provider); return !!native && nativeAdmissionCurrent(native, scope);
 }
-export function onSubscriptionChange(listener: () => void): () => void {
-	const stopChatGPT = onChatGPTChange(listener), stopNative = onNativeSubscriptionChange(listener);
+/** Reports whose connection changed; null is the owner of a local install. */
+export function onSubscriptionChange(listener: (userId: string | null) => void): () => void {
+	// Only a local install has native sign-ins, so their owner has no account.
+	const stopChatGPT = onChatGPTChange(listener), stopNative = onNativeSubscriptionChange(() => listener(null));
 	return () => { stopChatGPT(); stopNative(); };
 }

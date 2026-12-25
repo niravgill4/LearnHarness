@@ -59,6 +59,7 @@ import { claudeCodeAvailable } from "./claude-code-config.ts";
 import { CLAUDE_CODE_PROVIDER } from "../agent/claude-code/constants.ts";
 import { CUSTOM_AUTH_BINDING } from "../core/custom-provider-auth.ts";
 import { getActiveUserKeys } from "./user-auth-context.ts";
+import { cloudMode } from "../core/cloud-mode.ts";
 
 // Shared HMR-stable provenance lets external CLIs exclude file-only injections
 // without importing this store-backed module into the agent layer.
@@ -188,6 +189,9 @@ export function keyValue(id: string): string | undefined {
 	if (userKeys !== null) {
 		return userKeys[id];
 	}
+	// A shared server's own keys belong to its operator, never to a request
+	// that lost track of its account.
+	if (cloudMode()) return undefined;
 	// The fresh-user switch: ONLY the file store counts (belt-and-
 	// suspenders — the boot deletion already emptied the env; this guards
 	// any env key reintroduced after boot).
@@ -221,6 +225,7 @@ export function providerKeyPresent(provider: string): boolean {
 		const info = AUTH_PROVIDER_KEYS.find((p) => p.id === provider);
 		return info ? !!userKeys[info.envVar]?.trim() : false;
 	}
+	if (cloudMode()) return false;
 	if (provider === CUSTOM_PROVIDER.id) return customProviderAvailable();
 	// Explicit opt-in + installation only, never authentication readiness.
 	// Consulted at admission, not inside already-running agent loops.
