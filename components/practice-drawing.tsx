@@ -308,11 +308,11 @@ export function PracticeDrawing({
 			repaint();
 		}
 		const canvas = getActiveCanvas();
-		const observer = new ResizeObserver(onResize);
-		if (canvas) observer.observe(canvas);
+		const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(onResize);
+		if (canvas) observer?.observe(canvas);
 		window.addEventListener("resize", onResize);
 		return () => {
-			observer.disconnect();
+			observer?.disconnect();
 			window.removeEventListener("resize", onResize);
 		};
 	}, [isFullscreen]);

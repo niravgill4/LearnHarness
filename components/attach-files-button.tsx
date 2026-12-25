@@ -154,7 +154,7 @@ export function AttachFilesButton({
 				type="file"
 				multiple
 				hidden
-				accept="image/*,text/*,.pdf,.pptx,.docx,.xlsx,.md,.markdown,.js,.ts,.jsx,.tsx,.py,.json,.csv,.tsv,.html,.css"
+				accept="image/*,text/*,.pdf,application/pdf,.pptx,.docx,.xlsx,.md,.markdown,.js,.ts,.jsx,.tsx,.py,.json,.csv,.tsv,.html,.css"
 				data-testid="attach-files-input"
 				onChange={async (e) => {
 					const files = Array.from(e.currentTarget.files ?? []);
