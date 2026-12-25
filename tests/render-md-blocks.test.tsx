@@ -157,13 +157,12 @@ describe("md-blocks — codeSource (pure)", () => {
 });
 
 describe("session-scoped overlays (chrome-melt wave, 2026-09-19)", () => {
-	it("mermaid overlay mounts inside the session area — absolute (not fixed), 80% + blur, closeable", () => {
+	it("mermaid overlay mounts inside the session area — absolute (not fixed), opaque, closeable", () => {
 		const html = renderToStaticMarkup(<MermaidOverlay chart="graph TD\nA --> B" onClose={() => {}} />);
 		assert.match(html, /class="[^"]*absolute inset-0[^"]*z-40/, "absolute inset-0 — scoped, not fullscreen");
 		assert.match(html, /style="z-index:100"/, "native view participates in the shared ordered local paint stack");
 		assert.ok(html.includes("pointer-events-auto"), "the frame opts into hit testing inside the transparent stack");
-		assert.ok(html.includes("bg-background/80"), "80% background: the transcript ghosts through");
-		assert.ok(html.includes("backdrop-blur"), "blur surface");
+		assert.match(html, /bg-background /, "opaque: the transcript never shows behind the figure");
 		assert.ok(!html.includes("fixed inset-0"), "never fixed — the drag bar stays uncovered");
 		assert.ok(html.includes('data-testid="mermaid-overlay-close"'), "the close X is present");
 		assert.match(html, /role="region"/, "nonmodal content-area semantics");
@@ -178,8 +177,7 @@ describe("session-scoped overlays (chrome-melt wave, 2026-09-19)", () => {
 		assert.match(html, /class="[^"]*absolute inset-0[^"]*z-40/, "absolute inset-0 — scoped, not fullscreen");
 		assert.match(html, /style="z-index:100"/, "plan views share the ordered local paint stack");
 		assert.ok(html.includes("pointer-events-auto"), "the frame remains interactive inside the transparent stack");
-		assert.ok(html.includes("bg-background/80"), "80% background");
-		assert.ok(html.includes("backdrop-blur"), "blur surface");
+		assert.match(html, /bg-background /, "opaque: the transcript never shows behind the graph");
 		assert.ok(!html.includes("fixed inset-0"), "never fixed — the drag bar stays uncovered");
 	});
 
@@ -296,22 +294,20 @@ describe("md-blocks — the restored plain blockquote (owner round, 2026-10-07)"
 	});
 });
 
-describe("ThinkingBlock — the document band + ⌘T sync (owner rounds, 2026-10-07)", () => {
-	it("the row is the document band — round four geometry (owner, 2026-10-07)", () => {
+describe("ThinkingBlock — the document rail + ⌘T sync (owner rounds, 2026-10-07)", () => {
+	it("the row is a quiet rail beside the text, open on arrival", () => {
 		const html = renderToStaticMarkup(<ThinkingBlock text="banded" defaultOpen />);
-		assert.ok(html.includes("bg-card"), "the card-color band");
-		assert.ok(html.includes("border-l-[calc(3ch-14px)]"), "narrow rail — 14px gap inside the 3ch inset");
-		assert.ok(html.includes("py-1") && html.includes("pl-[14px]"), "4px band padding");
+		assert.ok(html.includes("border-l-2") && html.includes("pl-4"), "a thin rail with room before the text");
 		assert.ok(html.includes("pr-4"), "the text wraps early — air at the band's right edge");
 		assert.ok(html.includes("w-full"), "full width — no chat side");
 		assert.match(html, /aria-expanded="true"/);
 		assert.ok(html.includes("banded"), "text visible on arrival");
 	});
 
-	it("in-card rows take no band — the accent step read too light (owner round five)", () => {
-		const html = renderToStaticMarkup(<ThinkingBlock text="in card" inCard />);
+	it("in-card rows add no background of their own", () => {
+		const html = renderToStaticMarkup(<ThinkingBlock text="in card" />);
 		assert.ok(!html.includes("bg-accent") && !html.includes("bg-card"), "transparent on the card");
-		assert.ok(html.includes("border-l-[calc(3ch-14px)]"), "rail only, same geometry");
+		assert.ok(html.includes("border-l-2"), "rail only, same geometry");
 	});
 
 	it("⌘T sets every row — explicit sets stomp individual state, late mounts honor the last set", () => {

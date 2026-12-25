@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { MenuShell } from "@/components/menu-shell";
@@ -10,6 +10,7 @@ import { BookOpenIcon, DumbbellIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, Plus
 import { ActivitySection } from "@/components/activity-dock";
 import { CoverageMenuBlock } from "@/components/extraction-coverage";
 import { CogneraMark } from "@/components/cognera-mark";
+import { LandscapeMiniature } from "@/components/ascii-landscape";
 import { BrailleSpinner } from "@/components/braille-spinner";
 import { KeyboardShortcuts } from "@/components/keyboard-shortcuts";
 import { SettingsDialogProvider, useSettingsDialog } from "@/components/settings/settings-dialog.tsx";
@@ -323,15 +324,15 @@ export function SessionRow({
 			className={cn(
 				"relative mb-1 flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors apple-btn-tactile",
 				active
-					? "bg-accent text-foreground"
+					? "is-active bg-accent text-foreground"
 					: "hover:bg-accent text-foreground/90",
-				kbdSelected && !active && "bg-white/15 ring-1 ring-white/20",
+				kbdSelected && !active && "bg-accent ring-2 ring-ring/60",
 			)}
 		>
 			<SessionStatus busy={chat.busy || chat.compacting} />
 			<span className="min-w-0 flex-1">
-				<span className={cn("block truncate text-sm font-normal", active ? "text-foreground" : "text-foreground")}>{chat.title}</span>
-				<span className={cn("block text-xs mt-0.5", active ? "text-muted-foreground" : "text-muted-foreground")}>{sessionMeta(chat)}</span>
+				<span className="block truncate text-sm font-normal text-foreground">{chat.title}</span>
+				<span className="mt-0.5 block text-xs text-muted-foreground">{sessionMeta(chat)}</span>
 			</span>
 			{(chat.kind ?? "teach") === "practice" && (
 				<DumbbellIcon className={cn("size-3.5 shrink-0", active ? "text-foreground" : "text-muted-foreground/70")} aria-label="Practice session" />
@@ -396,6 +397,8 @@ export function RenameRow({ chat, onCommit, onCancel }: { chat: ChatListItem; on
 /** The three-way kind filter (practice sessions, owner 2026-10-04):
  *  Teaching / All / Practice — a client-side filter over the same
  *  snapshot, persisted in localStorage, defaulting to All. */
+const noSubscription = () => () => {};
+
 export type SessionKindFilter = "teach" | "all" | "practice";
 const KIND_FILTER_KEY = "lh:session-kind-filter";
 
@@ -437,7 +440,9 @@ function SessionsSidebar() {
 	}, []);
 	const pathname = usePathname();
 	const router = useRouter();
-	const isPractice = pathname === "/chat/new" && (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("mode") === "practice");
+	// Read after hydration: the server never sees the query here.
+	const search = useSyncExternalStore(noSubscription, () => window.location.search, () => "");
+	const isPractice = pathname === "/chat/new" && new URLSearchParams(search).get("mode") === "practice";
 	const isNewTeach = pathname === "/chat/new" && !isPractice;
 	const isKnowledge = pathname === "/";
 	const { open: openSettings } = useSettingsDialog();
@@ -684,11 +689,11 @@ function SessionsSidebar() {
 				/>
 			)}
 			<aside
-				className={cn("sidebar-motion workspace-sidebar-slot shrink-0 overflow-hidden duration-200", open ? "w-60" : "w-0")}
+				className={cn("sidebar-motion workspace-sidebar-slot shrink-0 overflow-hidden duration-200", open ? "w-(--sidebar-width)" : "w-0")}
 				aria-hidden={!open}
 				inert={!open}
 			>
-			<div className="workspace-sidebar flex h-full w-60 flex-col">
+			<div className="workspace-sidebar flex h-full w-(--sidebar-width) flex-col">
 				{/* Apple macOS / iPadOS Window Chrome Header */}
 				<div className="lh-drag lh-lights-gutter flex items-center justify-between sidebar-brand px-3 pt-3.5 pb-2">
 					<Hint
@@ -719,20 +724,18 @@ function SessionsSidebar() {
 				</div>
 
 				{/* Apple prominent action buttons */}
-				<div className="sidebar-actions px-3 pb-2 grid grid-cols-2 gap-1.5">
+				<div className="sidebar-actions grid grid-cols-2 gap-2 px-3 pb-3">
 					<Link
 						href="/chat/new"
 						prefetch={true}
 						data-testid="new-session"
 						title="Teaching"
 						className={cn(
-							"flex items-center justify-center gap-1.5 rounded-xl py-2 px-2 shadow-sm font-medium text-xs transition-colors apple-btn-tactile cursor-pointer",
-							isNewTeach
-								? "bg-primary hover:bg-primary/90 text-primary-foreground"
-								: "bg-secondary/60 hover:bg-secondary text-foreground"
+							"sidebar-primary flex items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold transition-colors apple-btn-tactile cursor-pointer bg-primary hover:bg-primary/90 text-primary-foreground",
+							isNewTeach && "is-current"
 						)}
 					>
-						<PlusIcon className="size-3.5 shrink-0 stroke-[2.5]" />
+						<PlusIcon className="size-4 shrink-0 stroke-[2.5]" />
 						<span className="truncate">Teach</span>
 					</Link>
 					<Link
@@ -741,39 +744,33 @@ function SessionsSidebar() {
 						data-testid="new-session-practice"
 						title="Practice"
 						className={cn(
-							"flex items-center justify-center gap-1.5 rounded-xl py-2 px-2 shadow-sm font-medium text-xs transition-colors apple-btn-tactile cursor-pointer",
-							isPractice
-								? "bg-primary hover:bg-primary/90 text-primary-foreground"
-								: "bg-secondary/30 hover:bg-accent text-muted-foreground hover:text-foreground"
+							"sidebar-secondary flex items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold transition-colors apple-btn-tactile cursor-pointer text-foreground",
+							isPractice && "is-current"
 						)}
 					>
-						<DumbbellIcon className="size-3.5 shrink-0" />
+						<DumbbellIcon className="size-4 shrink-0" />
 						<span className="truncate">Practice</span>
 					</Link>
 				</div>
 
 				{/* Apple Navigation Links */}
-				<div className="mx-3 mb-2 grid grid-cols-2 gap-1.5">
+				<div className="sidebar-links mx-3 mb-3 grid gap-0.5">
 					<Link
 						href="/"
 						prefetch={true}
-						className={cn(
-							"flex h-8 items-center gap-2 rounded-xl px-2.5 text-xs transition-colors hover:bg-accent hover:text-foreground",
-							isKnowledge ? "bg-accent text-foreground font-medium" : "text-muted-foreground"
-						)}
+						aria-current={isKnowledge ? "page" : undefined}
+						className="sidebar-link"
 					>
-						<WaypointsIcon aria-hidden="true" className="size-3.5 shrink-0" />
+						<WaypointsIcon aria-hidden="true" className="size-[1.125rem] shrink-0" />
 						<span className="truncate">Knowledge</span>
 					</Link>
 					<Link
 						href="/notebook"
 						prefetch={true}
-						className={cn(
-							"flex h-8 items-center gap-2 rounded-xl px-2.5 text-xs transition-colors hover:bg-accent hover:text-foreground",
-							pathname === "/notebook" ? "bg-accent text-foreground font-medium" : "text-muted-foreground"
-						)}
+						aria-current={pathname === "/notebook" ? "page" : undefined}
+						className="sidebar-link"
 					>
-						<BookOpenIcon aria-hidden="true" className="size-3.5 shrink-0" />
+						<BookOpenIcon aria-hidden="true" className="size-[1.125rem] shrink-0" />
 						<span className="truncate">Notebook</span>
 					</Link>
 				</div>
@@ -819,34 +816,30 @@ function SessionsSidebar() {
 							}}
 							placeholder="Search sessions…"
 							aria-label="Search sessions"
-							className="h-8 rounded-xl border-border bg-black/25 pl-8 text-xs placeholder:text-muted-foreground/70 transition-colors focus-visible:ring-2 focus-visible:ring-[#007aff]"
+							className="h-9 rounded-xl pl-9 text-sm transition-colors"
 						/>
-						<SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground/70" />
+						<SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
 					</span>
 					</Hint>
 				</div>
 
 				{/* Apple Native Segmented Control */}
-				<div className="mx-3 mb-1.5 flex items-center p-0.5 rounded-xl bg-black/30 border border-border" data-testid="session-kind-filter">
+				<div className="lh-segmented mx-3 mb-2" data-testid="session-kind-filter">
 					{(["teach", "practice", "all"] as const).map((f) => (
 						<button
 							key={f}
 							type="button"
 							data-testid={`kind-filter-${f}`}
 							onClick={() => setFilter(f)}
-							className={cn(
-								"flex-1 rounded-xl py-1 text-xs font-medium transition-colors apple-btn-tactile",
-								kindFilter === f
-									? "bg-accent text-foreground"
-									: "text-muted-foreground hover:text-foreground",
-							)}
+							aria-pressed={kindFilter === f}
+							className="apple-btn-tactile"
 						>
 							{f === "teach" ? "Teach" : f === "all" ? "All" : "Practice"}
 						</button>
 					))}
 				</div>
 
-				<div className="px-4 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/70">Sessions</div>
+				<div className="px-5 pb-1 pt-1 text-sm font-medium text-muted-foreground">Sessions</div>
                 <div ref={listRef} className="sidebar-history flex-1 min-h-0 overflow-y-auto p-2">
 					{shown === null ? (
 						<div className="px-2 py-4 text-xs text-muted-foreground">Loading…</div>
@@ -886,34 +879,35 @@ function SessionsSidebar() {
 					    flex-1, so this pins to the bottom. Sidebar closed = the
 					    learner opted out (no ambient signal, user decision). */}
 					<ActivitySection />
+					<div className="sidebar-landscape"><LandscapeMiniature /></div>
 
 					{/* Settings & Auth entry */}
-					<div className="sidebar-settings px-3 pb-2 pt-1.5 space-y-0.5 border-t border-border/40">
-						<button type="button" onClick={() => openSettings("account")} className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer" data-testid="profile-entry"><span className="flex size-5 items-center justify-center rounded-full bg-accent text-[11px] font-medium text-foreground" aria-hidden="true">{authUser?.email?.charAt(0).toUpperCase() || "C"}</span><span>Profile &amp; account</span></button>
+					<div className="sidebar-settings space-y-0.5 px-3 pb-3 pt-2">
+						<button type="button" onClick={() => openSettings("account")} className="sidebar-link" data-testid="profile-entry"><span className="sidebar-avatar" aria-hidden="true">{authUser?.email?.charAt(0).toUpperCase() || "C"}</span><span>Profile &amp; account</span></button>
 						<Hint label="Settings" action="open-settings" side="right">
 							<button
 								type="button"
 								onClick={() => openSettings()}
 								data-testid="settings-entry"
-								className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground apple-btn-tactile cursor-pointer"
+								className="sidebar-link apple-btn-tactile"
 							>
-								<SettingsIcon className="size-3.5" />
+								<SettingsIcon className="size-[1.125rem] shrink-0" />
 								<span>Settings</span>
 							</button>
 						</Hint>
 						{authUser && (
-							<div className="pt-1.5 border-t border-white/5 flex items-center justify-between px-1">
+							<div className="pt-1.5 border-t border-border/60 flex items-center justify-between px-1">
 								<div className="flex items-center gap-2 min-w-0">
-									<div className="size-5 rounded-full bg-[#007aff]/20 flex items-center justify-center text-[#007aff] text-[10px] font-bold uppercase shrink-0">
+									<div className="size-5 rounded-full bg-primary/15 flex items-center justify-center text-primary text-xs font-bold uppercase shrink-0">
 										{authUser.email?.[0] ?? "U"}
 									</div>
-									<span className="truncate text-[11px] text-muted-foreground font-medium">{authUser.email}</span>
+									<span className="truncate text-xs text-muted-foreground font-medium">{authUser.email}</span>
 								</div>
 								<button
 									type="button"
 									onClick={handleSignOut}
 									title="Sign Out"
-									className="text-[11px] text-muted-foreground hover:text-[#ff453a] transition-colors px-1.5 py-0.5 rounded hover:bg-white/5 cursor-pointer shrink-0"
+									className="text-xs text-muted-foreground hover:text-destructive transition-colors px-2 py-1.5 rounded-lg hover:bg-accent cursor-pointer shrink-0"
 								>
 									Sign Out
 								</button>
@@ -931,7 +925,7 @@ function SessionsSidebar() {
 						anchorRef={ctxAnchorRef}
 						testid="session-context-menu"
 						preferredSide="down"
-						menuClass="flex w-52 flex-col gap-0.5 rounded-xl border bg-card p-2 text-xs shadow-xl"
+						menuClass="flex w-52 flex-col gap-0.5 lh-pop bg-popover p-2 text-xs"
 					>
 						{/* The two management actions first, then the extraction block
 						    (owner refinement round, 2026-09-24): Rename/Delete stay at the

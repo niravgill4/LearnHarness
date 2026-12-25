@@ -1,6 +1,6 @@
 import { chainsForSelection, formatChainLine } from "@/src/core";
 import { newGraphContextMessage, type GraphContextPick } from "@/src/core";
-import { compactionInFlight, createChat, isTurnRunning, listChats, readSettingsRecord, stores, titleFromPrompt } from "@/src/server";
+import { compactionInFlight, createChat, emitForAccount, isTurnRunning, listChats, readSettingsRecord, stores, titleFromPrompt } from "@/src/server";
 import type { ChatListItem } from "@/src/core";
 import { createClient } from "@/lib/supabase/server";
 import { parseTeachingSetup } from "@/src/core";
@@ -55,9 +55,11 @@ export async function POST(req: Request) {
 	let teachingSetup=body.teachingSetup===undefined?undefined:parseTeachingSetup(body.teachingSetup);
 	if(teachingSetup===null||(body.kind==='practice'&&teachingSetup))return Response.json({error:'Invalid teaching setup'}, {status:400});
 	const supabase = await createClient();
+	let accountId: string | undefined;
 	if (supabase) {
 		const { data: { user } } = await supabase.auth.getUser();
 		if (!user) return Response.json({ error: "Sign in to start a session." }, { status: 401 });
+		accountId = user.id;
 		if (teachingSetup) {
 			try {
 				const pace = await readReadingPace(supabase, user.id);
@@ -70,7 +72,7 @@ export async function POST(req: Request) {
 	// Practice sessions (owner, 2026-10-04): kind "practice" marks the
 	// record — the practice agent + its tools from turn 1, no extraction.
 	const kind = body.kind === "practice" ? ("practice" as const) : undefined;
-	const chat = createChat(titleFromPrompt(title || "Untitled session"), kind);
+	const chat = emitForAccount(accountId, () => createChat(titleFromPrompt(title || "Untitled session"), kind));
 
 	if (supabase) {
 		const { data: { user } } = await supabase.auth.getUser();

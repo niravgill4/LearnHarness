@@ -112,3 +112,5 @@ export type * from "./plugin-tree.ts";
 export * from "./plugin-agents.ts";
 export * from "./reading-pace.ts";
 export * from "./demo-observations.ts";
+export { cloudMode } from "./cloud-mode.ts";
+export { CLOUD_UNAVAILABLE } from "./cloud-routes.ts";

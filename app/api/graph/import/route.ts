@@ -34,7 +34,7 @@ import { createClient } from "@/lib/supabase/server";
 import { readProfileKeys } from "@/lib/supabase/profile-keys";
 import { profileSettings } from "@/lib/supabase/profile-settings";
 import { loadAccountGraph } from "@/lib/supabase/account-graph";
-import type { UserAuthContext } from "@/src/core/user-auth-context";
+import type { UserAuthContext } from "@/src/server";
 
 export const dynamic = "force-dynamic";
 

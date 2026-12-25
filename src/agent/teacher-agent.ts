@@ -21,6 +21,8 @@ import { healToolRecord, withArgumentHeal } from "./tools/heal.ts";
 import { sendToUserApplies, sendToUserTool } from "./tools/send-to-user.ts";
 import { makeNarrationGuard, narrationGuardApplies, SEND_TO_USER_DELIVERY_RULE } from "./narration-guard.ts";
 import { createReadTool, readTool } from "./tools/read.ts";
+import { CLOUD_FILES_PROMPT } from "./tools/cloud.ts";
+import { cloudMode } from "../core/cloud-mode.ts";
 import { quizInputObject, quizInputProblems } from "../core/question-core.ts";
 import { QUESTION_TOOLS, TOGGLEABLE_TOOLS, type EnabledTools } from "../core/pending.ts";
 import type { PluginToolContext } from "../core/plugins.ts";
@@ -87,8 +89,10 @@ export const CONVERSATION_TOOL_NAMES = Object.freeze([
  *  chat/job machinery. */
 export function composeInstructions(kind: AgentKind, switches?: Record<string, boolean>): string {
 	const segments = effectivePromptSegments(kind, switches ?? {});
-	return segments
-		.map((s) => (s.enabled ? s.overrideText! : s.sourceText))
+	return [
+		...segments.map((s) => (s.enabled ? s.overrideText! : s.sourceText)),
+		...(cloudMode() ? [CLOUD_FILES_PROMPT] : []),
+	]
 		.map((t) => t.trim())
 		.filter(Boolean)
 		.join("\n\n---\n\n");

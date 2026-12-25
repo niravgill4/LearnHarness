@@ -157,7 +157,7 @@ export function PluginQuestionDockContent({ viewReader, snapshot, chatId, draft,
 			{/* Plugin DOM is intentionally outside the footer's native form. */}
 			<form onSubmit={event => { event.preventDefault(); void submit(); }} className="border-t border-border/60 p-1.5">
 				<div data-testid={snapshot.showThinking ? "thinking-field" : undefined}
-					className={snapshot.showThinking ? "rounded-[10px] border border-border/70 bg-background/60 transition-colors focus-within:border-primary/50" : undefined}>
+					className={snapshot.showThinking ? "lh-answer-field" : undefined}>
 					{snapshot.showThinking && <>
 						<div className="px-2.5 pt-2 text-xs font-medium tracking-normal text-muted-foreground">Your thinking</div>
 						<PathInput ref={thinking} value={draft.thinking} onValueChange={value => { draft.thinking = value; render(); }} onKeyDown={event => {
@@ -169,7 +169,7 @@ export function PluginQuestionDockContent({ viewReader, snapshot, chatId, draft,
 					<div className="flex items-center justify-between gap-2 p-1">
 						<span aria-hidden className="pl-1.5 text-xs text-muted-foreground">↵ submits · ⇧↵ newline</span>
 						{unavailable && <Button type="button" variant="ghost" disabled={!ready || submitting} onClick={() => { if (latch.current) return; latch.current = true; void finishDictation().then(dismiss).catch(() => {}).finally(() => { latch.current = false; }); }}>Dismiss question</Button>}
-						<Button type="submit" disabled={!canSubmit} className="ml-auto h-9 rounded-[6px] px-3.5 text-sm font-medium">Submit answer</Button>
+						<Button type="submit" disabled={!canSubmit} className="ml-auto h-10 rounded-full px-5">Submit answer</Button>
 					</div>
 				</div>
 			</form>

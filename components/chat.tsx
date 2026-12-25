@@ -35,6 +35,7 @@ import { AnsweredCard } from "@/components/answered-card";
 import { MalformedQuestion } from "@/components/malformed-question";
 import { SubagentSteerCard } from "@/components/artifacts/steer-card";
 import { LearningJourney } from "@/components/learning-studio";
+import { LessonLandscape, LessonTitle, PlanRail } from "@/components/lesson-frame";
 import { ComposerToolbarContext, ChatSessionComposer } from "@/components/composer";
 import { studyAttachmentPayload, type StudyAttachment } from "@/lib/file-attachments";
 import { useEnterSubmits } from "@/components/enter-submits";
@@ -134,7 +135,7 @@ import { currentUserThinkingOpen, setAllUserThinkingOpen } from "@/components/th
  * deliberately narrower (~46rem centered) per the reference. Same ELEMENT,
  * same place — width polish only.
  */
-const COLUMN = "mx-auto w-full max-w-[48rem] px-6";
+const COLUMN = "mx-auto w-full max-w-[47rem] px-6";
 const DOCK = "mx-auto w-full max-w-[46rem] px-4";
 // The DOCK container's fixed width (46rem) and the plan marginalia's
 // geometry (owner, plan-placement round): the bare diagram sits in the
@@ -243,9 +244,9 @@ function SystemLine({ children, testId }: { children: React.ReactNode; testId?: 
  * host-managed submission evaluation. The spinner keeps its identity. */
 export function PendingTurnIndicator({ evaluating }: { evaluating: boolean }) {
 	return (
-		<span className="flex items-center gap-2 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">
+		<span className="flex items-center gap-2 font-ui text-xs font-medium text-muted-foreground">
 			<BrailleSpinner label={evaluating ? "Evaluating" : "Thinking"} />
-			<Shimmer duration={1}>{evaluating ? "EVALUATING…" : "THINKING…"}</Shimmer>
+			<Shimmer duration={1}>{evaluating ? "Evaluating…" : "Thinking…"}</Shimmer>
 		</span>
 	);
 }
@@ -1640,7 +1641,8 @@ export function Chat({
 		    dock overlays the column bottom (outside the scroller); a spacer in
 		    the transcript reserves its height. */}
 		<div className="session-page flex h-full h-dvh max-h-dvh overflow-hidden overscroll-none">
-			<div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+			<div className="lesson-view relative isolate flex min-w-0 flex-1 flex-col overflow-hidden" data-rail={hasPlan && sideThread.state?.mode !== "panel" ? "" : undefined}>
+				<LessonLandscape chatId={chatId} />
 				{/* The top bar is its own block (owner, top-fade round 4): in flow
 				    above the scroller on the plain page background — no gradient. Its
 				    bottom outline (border-b border-border) matches the one that
@@ -1731,7 +1733,7 @@ export function Chat({
 								blurAfterPointerClick(e);
 								setPlanOpen(true);
 							}}
-							className="lh-no-drag flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground transition-colors hover:border-border hover:text-foreground"
+							className="lh-no-drag lesson-chip cursor-pointer apple-btn-tactile"
 						>
 							<WaypointsIcon className="size-3.5 text-primary" aria-hidden />
 							Plan
@@ -1753,9 +1755,9 @@ export function Chat({
 							data-testid="phase-chip"
 							data-phase="practice"
 							aria-hidden="true"
-							className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-medium uppercase tracking-wide text-muted-foreground"
+							className="lesson-chip pointer-events-none select-none"
 						>
-							<DumbbellIcon className="size-3" />
+							<DumbbellIcon className="size-3.5" />
 							Practice
 						</span>
 					) : (
@@ -1766,12 +1768,13 @@ export function Chat({
                 <LearningJourney phase={phases.at(-1) ?? initialPhase} checking={!!pending || !!pendingPlugin} practice={kind === "practice"} />
 
 				<SessionFind scopeRef={sessionFindScopeRef} scrollContextRef={scrollContextRef} />
-				<div ref={sessionFindScopeRef} className="relative flex min-h-0 flex-1 overflow-hidden apple-canvas-bg">
+				<div ref={sessionFindScopeRef} className="relative flex min-h-0 flex-1 overflow-hidden">
 				<Conversation className="h-full min-w-0 flex-1" initial="instant" contextRef={scrollContextRef}>
 					<SessionMessageNavigation />
 					<TranscriptElementReporter onElement={setTranscriptElement} />
 					<ConversationContent className="min-h-full gap-0 p-0">
-						<div data-session-find-root="" className={`${COLUMN} flex flex-1 flex-col gap-4 pt-4`}>
+						<div data-session-find-root="" className={`${COLUMN} lesson-column flex flex-1 flex-col gap-4 pt-4`}>
+							<LessonTitle title={titleText} onRename={() => { setTitleDraft(titleText); setRenaming(true); }} />
 							{messages.length === 0 && !busy && (
 								<ConversationEmptyState
 									title="New session"
@@ -1827,7 +1830,7 @@ export function Chat({
 													<div
 														key={pi}
 														data-testid="practice-next-line"
-														className="my-4 flex items-center justify-center gap-1.5 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground"
+														className="my-4 flex items-center justify-center gap-1.5 font-ui text-xs font-medium text-muted-foreground"
 													>
 														<ArrowRightIcon className="size-3" />
 														Next problem
@@ -1877,10 +1880,10 @@ export function Chat({
 										    Rendered WITHOUT the Message wrapper — that is the bubble. */
 											<div
 										data-testid="user-message"
-										className="learner-message my-5 ml-auto max-w-[85%] rounded-3xl rounded-br-md px-5 py-3.5 font-sans text-base"
+										className="learner-message my-5 ml-auto max-w-[85%] px-5 py-3 font-sans"
 									>
 												<div className="sr-only">You</div>
-												<div className="whitespace-pre-wrap text-foreground text-base leading-relaxed">
+												<div className="whitespace-pre-wrap text-foreground">
 													<PathText text={m.parts.filter((p) => p.type === "text").map((p) => p.text).join("\n")} />
 												</div>
 												<SubmittedImages images={m.parts.filter((part) => part.type === "image").map(part => ({ type: "image" as const, data: part.data as string, mimeType: part.mimeType as string }))} />
@@ -2000,7 +2003,7 @@ export function Chat({
 							    Protocol events (agent_start) apply nothing and release
 							    nothing — the placeholder covers the whole
 							    provider-connect gap. Optional plugin grading/processing
-							    uses EVALUATING… until its POST acknowledges; this changes
+							    uses Evaluating… until its POST acknowledges; this changes
 							    only the wording, never the action or stream gates.
 							    turnInFlight: the same state
 							    entered by external discovery (wake) / the poll
@@ -2011,7 +2014,7 @@ export function Chat({
 						    the THINKING placeholder by construction (the gate sits
 						    BEFORE beginTurn; the settle kick runs after endTurn). */}
 							{compacting && (
-								<span className="flex items-center gap-2 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">
+								<span className="flex items-center gap-2 font-ui text-xs font-medium text-muted-foreground">
 									<BrailleSpinner label="Compacting context" />
 									<Shimmer duration={1}>COMPACTING CONTEXT…</Shimmer>
 								</span>
@@ -2164,6 +2167,7 @@ export function Chat({
 					}}
 				/>
 				</Conversation>
+				{hasPlan && <PlanRail messages={messages} onOpen={() => setPlanOpen(true)} />}
 				{sideThread.state?.mode === "panel" && (
 					<SideThreadPanel>
 						<SideThreadBody
@@ -2874,9 +2878,9 @@ export function DockOverlay({
 
 	return (
 		<div className="pointer-events-none absolute inset-x-0 bottom-0" style={{ right: sbInset }}>
-			<div className="h-24 bg-gradient-to-t from-background via-background/85 to-transparent" />
-			<div ref={blockRef} className="relative bg-background pb-5">
-				<div className={DOCK}>
+			<div className="lesson-fade h-20" />
+			<div ref={blockRef} className="relative bg-background pb-4">
+				<div className={`${DOCK} lesson-dock`}>
 					<div ref={viewportRef} data-dock-viewport="" className="pointer-events-auto">
 					<div ref={bodyRef}>
 					{setupCta}

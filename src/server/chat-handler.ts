@@ -78,7 +78,7 @@ import {
 	retryDrops,
 	type TurnInput,
 } from "../core/input-events.ts";
-import { steerDelivered } from "../core/contracts.ts";
+import { buildSubagentSteer, steerDelivered } from "../core/contracts.ts";
 import type {CallUsage} from "../core/contracts.ts";
 import type { JobRecord } from "../core/contracts.ts";
 import { getActiveUserId, userAuthStorage } from "../core/user-auth-context.ts";
@@ -244,6 +244,12 @@ async function executeClaimedCloudTask(task: CloudWorkerTask): Promise<void> {
 				if (!job || job.chatId !== task.chat_id) throw new Error("Cloud job payload is invalid");
 				restoreJobRecord(job);
 				await jobRunner.runJob(job.id, task.input.toolInput as never);
+				// The runner leaves delivery to the session. A serverless worker
+				// must see it through: the same steer ID joins the queued delivery.
+				const finished = stores.jobStore.getJob(job.id);
+				if (finished?.result && finished.delivery?.kind === "result" && finished.delivery.status === "pending") {
+					await deliverJobResult(buildSubagentSteer(finished, finished.result as never));
+				}
 				// Delivering a research result may start a tutor follow-up turn.
 				// Drain it here so the serverless worker remains alive until its
 				// reply and chat persistence have settled.

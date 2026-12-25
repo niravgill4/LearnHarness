@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AsciiLandscape } from "@/components/ascii-landscape";
 import type { Editor } from "@tiptap/react";
 import { useRouter } from "next/navigation";
 import { SessionStarter } from "../start-session";
@@ -44,6 +45,10 @@ import type { InkTool } from "./ink";
 import { NotebookCanvas } from "./canvas";
 import { worldPoint } from "@/lib/notebook-camera";
 import { TextBlock } from "./text-block";
+
+const emptyEdge = (width: number) => [150, Math.min(260, width * 0.3), 0, Math.min(260, width * 0.3)] as const;
+
+const themeTone = () => (document.documentElement.classList.contains("dark") ? "dark" : "light");
 
 export function Notebook() {
 	const router=useRouter();
@@ -353,7 +358,7 @@ export function Notebook() {
 		if (!title?.trim()) return;
 		const id = crypto.randomUUID();
 		const s = { id: crypto.randomUUID(), notebookId: id, title: "Notes", color: sectionColors[0]! };
-		const p = newNotePage(s.id);
+		const p = newNotePage(s.id, themeTone());
 		update((d) => ({
 			...d,
 			notebooks: [...d.notebooks, { id, title: title.trim().slice(0, 250) }],
@@ -374,14 +379,14 @@ export function Notebook() {
 			title: title.trim().slice(0, 250),
 			color: sectionColors[data.sections.length % sectionColors.length]!,
 		};
-		const p = newNotePage(s.id);
+		const p = newNotePage(s.id, themeTone());
 		update((d) => ({ ...d, sections: [...d.sections, s], pages: [...d.pages, p] }));
 		setSection(s.id);
 		setPage(p.id);
 	}
 	function makePage() {
 		if (!section) return;
-		const p = newNotePage(section);
+		const p = newNotePage(section, themeTone());
 		update((d) => ({ ...d, pages: [...d.pages, p] }));
 		setPage(p.id);
 	}
@@ -1140,7 +1145,7 @@ export function Notebook() {
 						</>
 					) : (
 						<div className="nb-empty">
-							<BookOpenIcon size={42} strokeWidth={1} />
+							<div className="nb-empty-art" aria-hidden="true"><AsciiLandscape edge={emptyEdge} focus={0.55} /></div>
 							<h2>A place to think on paper.</h2>
 							<p>Keep ideas, work through equations, and make connections in your own handwriting.</p>
 							<button disabled={!loaded} onClick={book ? (section ? makePage : makeSection) : makeBook}>

@@ -143,12 +143,12 @@ it("empty names and book icons use stronger matching dimming in both trees and e
 		const { document } = parseHTML(render({ selectMode, nodes, expandedClusters: new Set(["f1", "f2", ...(open ? ["chat", "notes"] : [])]) }));
 		const empty = document.querySelector('[data-testid="cluster-checkbox-chat"]')!.closest('[data-chain-nav-row]')!;
 		const populated = document.querySelector('[data-testid="cluster-checkbox-notes"]')!.closest('[data-chain-nav-row]')!;
-		assert.match(empty.querySelector('[title="Rename"]')!.className, /text-muted-foreground\/60/);
+		assert.match(empty.querySelector('[title="Rename"]')!.className, /text-muted-foreground/);
 		const emptyIcon = empty.querySelector('[data-source-icon]')!;
-		assert.equal(emptyIcon.classList.contains("text-muted-foreground/60"), true);
+		assert.equal(emptyIcon.classList.contains("text-muted-foreground"), true);
 		assert.equal(emptyIcon.getAttribute("aria-expanded"), String(open));
 		assert.equal(emptyIcon.querySelector("svg")!.classList.contains("lucide-book-open"), open);
-		assert.equal(populated.querySelector('[data-source-icon]')!.classList.contains("text-muted-foreground/60"), false);
+		assert.equal(populated.querySelector('[data-source-icon]')!.classList.contains("text-muted-foreground"), false);
 		assert.doesNotMatch(populated.querySelector('[title="Rename"]')!.className, /text-muted-foreground/);
 		assert.doesNotMatch(empty.className, /opacity-|text-muted-foreground/);
 		assert.equal(empty.getAttribute("draggable"), "true");
@@ -162,7 +162,7 @@ it("empty names and book icons use stronger matching dimming in both trees and e
 	}
 	const readOnly = parseHTML(render({ onOrganizationChange: undefined })).document;
 	assert.match(readOnly.querySelector('[data-testid="cluster-checkbox-chat"]')!.closest('[data-chain-nav-row]')!.textContent!, /Not yet extracted/);
-	assert.match(readOnly.querySelector('[data-testid="cluster-checkbox-chat"]')!.closest('[data-chain-nav-row]')!.innerHTML, /text-sm font-medium text-muted-foreground\/60/);
+	assert.match(readOnly.querySelector('[data-testid="cluster-checkbox-chat"]')!.closest('[data-chain-nav-row]')!.innerHTML, /font-medium text-muted-foreground/);
 });
 
 it("source confirmation explains shared-node survival and makes conversation deletion an unchecked opt-in", () => {

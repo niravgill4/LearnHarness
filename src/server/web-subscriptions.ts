@@ -14,7 +14,7 @@ import type { ChatGPTStatus } from "../core/contracts/chatgpt.ts";
 import type { NativeSubscriptionSnapshot } from "../core/contracts/subscriptions.ts";
 import { configureWebSubscriptionRuntime, publishWebSubscriptionPacket, webSubscriptionsEnabled, type SubscriptionRuntimeChannel as Channel, type SubscriptionRuntimePacket as Packet } from "../agent/subscription-runtime.ts";
 import { createSupabaseChatGPTStore } from "../../lib/supabase/profile-keys.ts";
-import { getActiveUserId } from "../core/user-auth-context.ts";
+import { emitForAccount, getActiveUserId } from "../core/user-auth-context.ts";
 export { webSubscriptionsEnabled } from "../agent/subscription-runtime.ts";
 interface BrowserAction { target: string; origin: string; scope: string; expires: number; current(): Promise<boolean> }
 const KEY = Symbol.for("lh.webSubscriptions");
@@ -115,7 +115,7 @@ export function getUserWebSubscriptionOwner(userId: string, client: any) {
 		owner = createWebSubscriptionOwner({
 			directory: path.dirname(AUTH_FILE),
 			chatgptStore: createSupabaseChatGPTStore(client, userId),
-			onPacket: publish,
+			onPacket: (channel, packet) => emitForAccount(userId, () => publish(channel, packet)),
 		});
 		state.userOwners.set(userId, owner);
 	}

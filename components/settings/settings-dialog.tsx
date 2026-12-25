@@ -21,6 +21,7 @@
  * switching sections never refetches.
  */
 
+import { LandscapeCorner } from "@/components/ascii-landscape";
 import {
 	createContext,
 	useCallback,
@@ -169,7 +170,7 @@ function SettingsDialog({
 		renderFrame={frame => <HostDialog open layerId={layerId} ownerId={null}
 			onClose={onClose} frame={frame} aria-label="Settings"
 			backdropProps={{
-				className: "fixed inset-0 z-50 flex items-center justify-center bg-background/80",
+				className: "lh-scrim fixed inset-0 z-50 flex items-center justify-center",
 				"data-testid": "settings-backdrop",
 			}}>{frame.props.children}</HostDialog>} />;
 }
@@ -366,12 +367,13 @@ export function SettingsDialogBody({
 			aria-modal="true"
 			aria-label="Settings"
 			data-testid="settings-dialog"
-			className="settings-frame settings-dialog-pop flex h-[680px] max-h-[85vh] w-[960px] max-w-[90vw] flex-col overflow-hidden rounded-3xl border border-border bg-background shadow-xl"
+			className="settings-frame settings-dialog-pop relative isolate flex h-[720px] max-h-[88vh] w-[1000px] max-w-[92vw] flex-col overflow-hidden"
 			onClick={(e) => e.stopPropagation()}
 		>
 			{/* Header — the app's quiet CMU title language. */}
-			<header className="flex h-15 shrink-0 items-center gap-3 border-b border-border/50 px-7">
-				<h2 className="font-ui font-medium text-xl tracking-tight">Settings</h2>
+			<LandscapeCorner />
+			<header className="flex h-20 shrink-0 items-center gap-3 px-8">
+				<h2 className="settings-title">Settings</h2>
 				<Hint
 						// Esc closes through the shared interaction owner.
 						label="Close"
@@ -382,12 +384,12 @@ export function SettingsDialogBody({
 					type="button"
 					aria-label="Close settings"
 					data-testid="settings-close"
-					className="ml-auto size-8 rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+					className="lh-tool ml-auto"
 					onClick={onClose}
 				>
 					<svg
 						viewBox="0 0 16 16"
-						className="mx-auto size-3.5"
+						className="mx-auto size-4"
 						fill="none"
 						stroke="currentColor"
 						strokeWidth="1.5"
@@ -404,7 +406,7 @@ export function SettingsDialogBody({
 				<nav
 					aria-label="Settings sections"
 					data-testid="settings-nav"
-					className="flex min-h-0 w-48 shrink-0 flex-col gap-1 overflow-y-auto border-r border-border/50 bg-card/30 p-4"
+					className="flex min-h-0 w-54 shrink-0 flex-col gap-1 overflow-y-auto px-5 pt-1 pb-5"
 				>
 					{navSections.map((s, index) => (
 						<div key={s.id} className="shrink-0">
@@ -413,14 +415,14 @@ export function SettingsDialogBody({
 								type="button"
 								data-testid={`settings-nav-${s.id}`}
 								aria-current={selected === s.id}
-								className={`flex w-full items-center gap-2 break-words rounded-xl px-3 py-2.5 text-left font-ui text-sm transition-colors ${
+								className={`flex w-full items-center gap-2 break-words rounded-xl px-3 py-2.5 text-left font-ui text-[15px] transition-colors ${
 									selected === s.id
 										? "bg-accent text-foreground"
 										: "text-muted-foreground hover:bg-accent hover:text-foreground"
 								}`}
 								onClick={() => setActive(s.id)}
 							>
-								{s.icon && <s.icon aria-hidden="true" focusable="false" className="size-3.5 shrink-0" />}
+								{s.icon && <s.icon aria-hidden="true" focusable="false" className="size-4 shrink-0" />}
 								<span className="min-w-0">{s.label}</span>
 							</button>
 							{s.id === "plugins" && <hr className="my-2 border-border" />}

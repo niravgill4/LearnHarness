@@ -24,16 +24,19 @@ export function desktopAPIAuthorized(
 	return actual.length === wanted.length && timingSafeEqual(actual, wanted);
 }
 
+/** The Host the client addressed. Page script can set X-Forwarded-* on its own
+ * requests but never Host, so only Host may decide access. */
+function addressedHost(request: Request): string {
+	return request.headers.get("host") ?? new URL(request.url).host;
+}
+
 /** Same-origin browser controls, not user authentication. Web/dev deliberately
  * retains the existing shared-server/API-key trust model. Never trust forwarded
  * origins or add CORS grants here. A public deployment needs its own access gate. */
 export function subscriptionRequestOrigin(request: Request): string | undefined {
 	try {
 		const url = new URL(request.url);
-		const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? url.host;
-		const rawProto = request.headers.get("x-forwarded-proto") ?? url.protocol.replace(/:$/, "");
-		const proto = rawProto.endsWith(":") ? rawProto : `${rawProto}:`;
-		const addressed = new URL(`${proto}//${host}`);
+		const addressed = new URL(`${url.protocol}//${addressedHost(request)}`);
 		if (!["http:", "https:"].includes(addressed.protocol) || addressed.username || addressed.password || addressed.pathname !== "/" || addressed.search || addressed.hash) return;
 		return addressed.origin;
 	} catch { return; }
@@ -41,8 +44,7 @@ export function subscriptionRequestOrigin(request: Request): string | undefined 
 
 /** DNS rebinding needs an attacker-owned DNS name, so localhost names and IP
  * literals are always safe. Any other name must be listed in LH_ALLOWED_HOSTS
- * (comma-separated, case-insensitive, port ignored). Quick tunnels (trycloudflare.com)
- * are also accepted for secure multi-device development. */
+ * (comma-separated, case-insensitive, port ignored), tunnel names included. */
 export function browserHostAllowed(host: string | null, env: Record<string, string | undefined> = process.env): boolean {
 	if (!host) return false;
 	let hostname: string;
@@ -52,7 +54,6 @@ export function browserHostAllowed(host: string | null, env: Record<string, stri
 		return false;
 	}
 	if (hostname === "localhost" || hostname.endsWith(".localhost")) return true;
-	if (hostname.endsWith(".trycloudflare.com") || hostname.endsWith(".loca.lt") || hostname.endsWith(".ngrok-free.app") || hostname.endsWith(".ngrok.io")) return true;
 	if (isIP(hostname.replace(/^\[|\]$/g, "")) !== 0) return true;
 	const allowed = (env.LH_ALLOWED_HOSTS ?? "").split(",").map((name) => name.trim().toLowerCase()).filter(Boolean);
 	if (allowed.includes(hostname)) return true;
@@ -75,8 +76,7 @@ const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
  * cross-site check on writes. Writes without Origin or Sec-Fetch-Site come
  * from non-browser clients and are allowed. Returns the refusal, if any. */
 export function browserAPIRefusal(request: Request, env: Record<string, string | undefined> = process.env): string | undefined {
-	const hostHeader = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? new URL(request.url).host;
-	if (!browserHostAllowed(hostHeader, env)) {
+	if (!browserHostAllowed(addressedHost(request), env)) {
 		return "This host name is not allowed. Use localhost or an IP address, or add the name to LH_ALLOWED_HOSTS.";
 	}
 	if (READ_METHODS.has(request.method.toUpperCase())) return;

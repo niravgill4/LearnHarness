@@ -10,9 +10,10 @@
  */
 
 import { searchStatus } from "@/src/server";
+import { withAccountKeys } from "@/lib/supabase/account-context";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-	return Response.json(searchStatus());
+	return withAccountKeys(() => Response.json(searchStatus()));
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { LandscapeCorner, landscapeIndexFor } from "@/components/ascii-landscape";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { ArrowRightIcon, CheckIcon, XIcon } from "lucide-react";
 import { HostDialog } from "@/components/host-dialog";
@@ -155,6 +156,7 @@ export function TeachTimingDialog({ open, topic, onClose, onConfirm }: TeachTimi
 				<section className="teach-setup-panel" data-native-keyboard="true" data-testid="teach-setup-panel" />
 			}
 		>
+			<LandscapeCorner scene={landscapeIndexFor(topic)} />
 			<header className="teach-setup-header">
 				<div className="teach-setup-topline">
 					<ol aria-label="Session setup progress">

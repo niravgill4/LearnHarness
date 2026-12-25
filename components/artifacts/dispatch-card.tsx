@@ -5,6 +5,7 @@ import { CheckIcon, SettingsIcon, XIcon } from "lucide-react";
 import { JobsContext } from "@/components/jobs-context";
 import { ChatActionsContext } from "@/components/chat";
 import { isModelsRefusal, isProviderKeyRefusal, type JobKind, type JobRecord } from "@/src/core";
+import { landscapeIndexFor, landscapeThumb } from "@/components/ascii-landscape";
 import { BrailleSpinner } from "@/components/braille-spinner";
 
 /**
@@ -54,7 +55,7 @@ export function DispatchCard({ toolCallId, kind }: { toolCallId: string; kind: J
 			data-testid="dispatch-settled"
 		>
 			{failed ? <XIcon className="size-3.5 text-error" /> : <CheckIcon className="size-3.5" />}
-			<span className="font-medium uppercase tracking-wide">{label}</span>
+			<span className="font-medium">{label}</span>
 			<span>{failed ? "failed" : "finished"}</span>
 		</div>
 	);
@@ -69,14 +70,14 @@ function DispatchRefusedCard({ label, line, button }: { label: string; line: str
 			data-testid="dispatch-refused"
 		>
 			<SettingsIcon className="size-3.5" />
-			<span className="font-medium uppercase tracking-wide">{label}</span>
+			<span className="font-medium">{label}</span>
 			<span>{line}</span>
 			{ctx && (
 				<button
 					type="button"
 					data-testid="dispatch-setup-link"
 					onClick={ctx.openSetup}
-					className="ml-1 rounded-sm border border-border bg-card px-2 py-0.5 font-ui normal-case tracking-normal text-foreground transition-colors hover:border-muted-foreground/50"
+					className="ml-1 min-h-8 rounded-full border border-border bg-background px-3 text-foreground transition-colors hover:border-control-line"
 				>
 					{button}
 				</button>
@@ -92,10 +93,12 @@ function DispatchActivityCard({ job, label }: { job: JobRecord | null; label: st
 		job && job.createdAt ? Math.max(0, Math.round((Date.now() - Date.parse(job.createdAt)) / 1000)) : null;
 	return (
 		<div
-			className="rounded-xl border bg-card p-4 text-card-foreground"
+			className="lh-card bg-card text-card-foreground"
 			data-testid="dispatch-card"
 		>
-			<div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+			{/* The learner's own AI is making this; the wait is printed, not blank. */}
+			<div className="dispatch-art" style={landscapeThumb(landscapeIndexFor(job?.toolCallId ?? label), true)} aria-hidden="true" />
+			<div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
 				{/* The working-state grammar (owner, streaming round 2026-10-01):
 				    the Braille spinner replaces the pulsing dot — one indicator
 				    everywhere. This is the ONLY dispatch-card change; the card's

@@ -172,7 +172,7 @@ describe("practice display surfaces", () => {
 		let expanded = "";
 		assert.doesNotThrow(() => { expanded = renderToStaticMarkup(dock(input)); });
 		const { document } = parseHTML(expanded);
-		assert.equal(document.querySelector(".lh-prose")!.innerHTML,
+		assert.equal(document.querySelector(".lh-question")!.innerHTML,
 			parseHTML(renderToStaticMarkup(<MessageResponse>{input.statement}</MessageResponse>)).document.firstElementChild!.outerHTML,
 			"non-string values pass through exactly as before, without string coercion or a new fallback");
 		const collapsed = renderToStaticMarkup(dock(input, false));
@@ -197,7 +197,10 @@ describe("practice display surfaces", () => {
 	it("does not change the collapsed preview, dismissal or global prose renderer", () => {
 		const preview = renderToStaticMarkup(dock({ statement: doubled }, false));
 		assert.ok(preview.includes(doubled));
-		assert.deepEqual(math(preview).annotations, []);
+		// The full question stays mounted but hidden, so its draft survives.
+		const bar = parseHTML(preview).document.querySelector('[data-testid="practice-dock-bar"]')!;
+		assert.ok(bar.textContent!.includes(doubled));
+		assert.deepEqual(math(bar.outerHTML).annotations, []);
 		const dismissed = renderToStaticMarkup(<ConcludeCard part={part({ outcome: "dismissed", verdict: doubled }, { reveal: doubled })} />);
 		assert.ok(dismissed.includes("Problem dismissed."));
 		assert.deepEqual(math(dismissed).annotations, []);

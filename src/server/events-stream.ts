@@ -26,8 +26,23 @@
  */
 import { subscribe, type ServerEvent } from "../core/events.ts";
 
+export interface EventAccount {
+	userId: string;
+	/** Whether this account owns the session. Asked when an event has no account. */
+	ownsSession(chatId: string): Promise<boolean>;
+}
+
+/** Cloud mode: deliver only what belongs to this account. An event whose
+ * account can't be established is dropped, never broadcast. */
+async function belongsTo(account: EventAccount, event: ServerEvent, owner: string | null): Promise<boolean> {
+	if (owner !== null) return owner === account.userId;
+	if (event.type === "plugins-changed") return true; // same for everyone, no data
+	if (!("chatId" in event) || !event.chatId) return false;
+	return account.ownsSession(event.chatId).catch(() => false);
+}
+
 /** One window's subscription as an SSE Response. */
-export function eventsResponse(): Response {
+export function eventsResponse(account?: EventAccount): Response {
 	const encoder = new TextEncoder();
 	let teardown: (() => void) | undefined;
 	const stream = new ReadableStream<Uint8Array>({
@@ -57,9 +72,14 @@ export function eventsResponse(): Response {
 			// Attach FIRST, synchronously: no event can fall between
 			// construction and subscription (single-threaded — the same
 			// attach-then-replay law as ui-stream's subscribe()).
-			unsubscribe = subscribe((event: ServerEvent) => {
-				const { type, ...payload } = event;
-				frame(`event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`);
+			const send = ({ type, ...payload }: ServerEvent) => frame(`event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`);
+			// One queue, so an ownership lookup never reorders events.
+			let queue = Promise.resolve();
+			unsubscribe = subscribe((event, owner) => {
+				if (!account) return send(event);
+				queue = queue.then(async () => {
+					if (!closed && await belongsTo(account, event, owner)) send(event);
+				});
 			});
 			heartbeat = setInterval(() => frame(": ping\n\n"), 25_000);
 

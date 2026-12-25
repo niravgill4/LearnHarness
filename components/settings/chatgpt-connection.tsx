@@ -332,7 +332,7 @@ export function ChatGPTUIProvider({ children }: { children: React.ReactNode }) {
 							If connecting on an <strong>iPad or mobile device</strong>, Safari may show <em>“Safari cannot open the page because it could not connect to the server”</em> after logging in.
 						</p>
 						<p className="text-muted-foreground leading-relaxed">
-							Copy the address from Safari’s address bar (starting with <code className="text-foreground font-mono text-[11px] bg-background px-1 py-0.5 rounded border border-border">http://127.0.0.1:...</code>) and paste it below:
+							Copy the address from Safari’s address bar (starting with <code className="text-foreground font-mono text-xs bg-background px-1 py-0.5 rounded border border-border">http://127.0.0.1:...</code>) and paste it below:
 						</p>
 						<CallbackInput onSubmit={context.callback} />
 					</div>

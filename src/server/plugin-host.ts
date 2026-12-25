@@ -1,4 +1,5 @@
 import * as fs from "node:fs";
+import { CLOUD_UNAVAILABLE } from "../core/cloud-routes.ts";
 import * as path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
@@ -50,6 +51,9 @@ export interface PluginHostDependencies {
 	subscribeEvents?: (listener: (event: ServerEvent) => void) => () => void;
 	/** Startup installation/recovery failures, including failures before a package directory exists. */
 	installationErrors?: Record<string, string>;
+	/** Shared server: exactly these core plugins, always on, answering only the
+	 * listed operations. Saved on/off state and community packages are ignored. */
+	fixed?: Readonly<Record<string, readonly string[]>>;
 }
 interface Instructions { agents: Set<PluginAgentKind>; text: string }
 interface Tools { agents: Set<PluginAgentKind>; create: PluginTools["create"] }
@@ -183,6 +187,8 @@ export function createPluginHost(deps: PluginHostDependencies) {
 	const stateFile = path.resolve(/* turbopackIgnore: true */ directory, "..", "plugins-state.json");
 	const core = deps.core ? { ...deps.core, ids: Object.freeze([...deps.core.ids]) } : undefined;
 	const coreIds = new Set(core?.ids ?? []);
+	const fixed = deps.fixed;
+	if (fixed && Object.keys(fixed).some(id => !coreIds.has(id))) throw new Error("Fixed plugins must be core plugins");
 	if (core && (coreIds.size !== core.ids.length || core.ids.some(id => typeof id !== "string" || !PLUGIN_ID_PATTERN.test(id)))) throw new Error("Invalid core plugin catalog");
 	if (core) {
 		const code = path.resolve(/* turbopackIgnore: true */ core.directory);
@@ -350,12 +356,12 @@ export function createPluginHost(deps: PluginHostDependencies) {
 	async function discover(state: State): Promise<void> {
 		const installationErrors = deps.installationErrors ?? {};
 		const failed = (id: string) => Object.hasOwn(installationErrors, id);
-		const communityIds = fs.readdirSync(/* turbopackIgnore: true */ directory).filter(id => {
+		const communityIds = fixed ? [] : fs.readdirSync(/* turbopackIgnore: true */ directory).filter(id => {
 			const stat = fs.lstatSync(path.join(/* turbopackIgnore: true */ directory, id));
 			return stat.isDirectory() || stat.isSymbolicLink();
 		});
 		conflicts = communityIds.filter(id => coreIds.has(id)).sort().map(id => ({ id, error: `Community package ${id} was skipped: this ID is reserved for a Core plugin. Its files were not changed.` }));
-		const ids = new Set([...communityIds.filter(id => !coreIds.has(id)), ...coreIds, ...Object.keys(installationErrors)]);
+		const ids = new Set([...communityIds.filter(id => !coreIds.has(id)), ...(fixed ? Object.keys(fixed) : [...coreIds, ...Object.keys(installationErrors)])]);
 		for (const id of [...ids].sort()) {
 			const origin = coreIds.has(id) ? "core" : "community";
 			const root = path.join(/* turbopackIgnore: true */ origin === "core" ? core!.directory : directory, id);
@@ -380,7 +386,7 @@ export function createPluginHost(deps: PluginHostDependencies) {
 				}
 				continue;
 			}
-			candidate.info.enabled = state.enabled[id] === true;
+			candidate.info.enabled = fixed ? true : state.enabled[id] === true;
 			packages.set(id, candidate);
 			if (candidate.info.enabled && !candidate.blocked) await activate(candidate);
 		}
@@ -392,7 +398,7 @@ export function createPluginHost(deps: PluginHostDependencies) {
 	async function initializeInternal(): Promise<void> {
 		assertOpen();
 		if (initialized) return;
-		const state = readState(stateFile); // Never hide corrupt/future state or execute code first.
+		const state: State = fixed ? { version: 1, enabled: {} } : readState(stateFile); // Never hide corrupt/future state or execute code first.
 		fs.mkdirSync(directory, { recursive: true });
 		if (!fs.lstatSync(directory).isDirectory() || fs.lstatSync(directory).isSymbolicLink()) throw new Error("Unsafe plugins directory");
 		await discover(state);
@@ -544,6 +550,7 @@ export function createPluginHost(deps: PluginHostDependencies) {
 			return [...packages.values()].map(({ info }) => ({ ...info, ...(info.manifest ? { manifest: { ...info.manifest } } : {}) })).sort((a, b) => a.id.localeCompare(b.id));
 		},
 		setEnabled(id: string, enabled: boolean): Promise<void> {
+			if (fixed) return Promise.reject(new PluginHostError(403, CLOUD_UNAVAILABLE));
 			// Let a cooperative in-flight activation finish so queued teardown cannot deadlock.
 			if (!enabled) {
 				const activation = packages.get(id)?.activation;
@@ -570,12 +577,13 @@ export function createPluginHost(deps: PluginHostDependencies) {
 				change();
 			});
 		},
-		refresh: () => enqueue(async () => { assertOpen(); await initializeInternal(); await discover(readState(stateFile)); change(); }),
+		refresh: () => fixed ? Promise.reject(new PluginHostError(403, CLOUD_UNAVAILABLE)) : enqueue(async () => { assertOpen(); await initializeInternal(); await discover(readState(stateFile)); change(); }),
 		async call(id: string, operation: string, input?: unknown): Promise<unknown> {
 			assertOpen();
 			const pkg = get(id), activation = pkg.activation;
 			if (!pkg.info.enabled || !activation?.ready || !live(pkg, activation)) throw new PluginHostError(409, "Plugin is disabled or unavailable");
 			if (!operationId.test(operation)) throw new PluginHostError(400, "Invalid plugin operation id");
+			if (fixed && !fixed[id]?.includes(operation)) throw new PluginHostError(403, CLOUD_UNAVAILABLE);
 			const handler = activation.handlers.get(operation);
 			if (!handler) throw new PluginHostError(404, `Unknown plugin operation: ${operation}`);
 			return handler(input);

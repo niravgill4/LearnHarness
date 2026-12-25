@@ -158,7 +158,7 @@ export function StatsBar({
 						style={{ position: "fixed", zIndex: INTERACTION_LAYER_Z_BASE + popupLayer.order, ...panelPosition }}
 						className="w-72 max-w-[calc(100vw-16px)] overflow-y-auto rounded-2xl border bg-card p-4 text-xs shadow-xl"
 					>
-						<div className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+						<div className="mb-2 text-xs font-medium text-muted-foreground">
 							Session stats
 						</div>
 						<div className="flex flex-col gap-1 text-muted-foreground">
@@ -191,7 +191,7 @@ export function StatsBar({
 						</div>
 						{turns.length > 0 && (
 							<>
-								<div className="mb-1 mt-2.5 border-t pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+								<div className="mb-1 mt-2.5 border-t pt-2 text-xs font-medium text-muted-foreground">
 									Turns
 								</div>
 								<ul className="flex max-h-56 flex-col gap-1 overflow-y-auto">

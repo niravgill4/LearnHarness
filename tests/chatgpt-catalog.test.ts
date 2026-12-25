@@ -1,7 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { piModels } from "../src/agent/models.ts";
-import { refreshChatGPTModels, chatGPTModels, chatGPTStatus, chatGPTScope, chatGPTScopeCurrent, chatGPTLease, chatGPTAbortController } from "../src/agent/chatgpt-bridge.ts";
+import { refreshChatGPTModels, chatGPTModels, chatGPTStatus, chatGPTScope, chatGPTScopeCurrent, chatGPTLease, chatGPTAbortController, DEFAULT_CHATGPT_MODELS } from "../src/agent/chatgpt-bridge.ts";
 const send = Object.getOwnPropertyDescriptor(process, "send"), connected = Object.getOwnPropertyDescriptor(process, "connected");
 const desktopMarker = process.env.LH_DESKTOP_SERVER, desktopSecret = process.env.LH_DESKTOP_API_SECRET;
 const pending: any[] = [];
@@ -39,14 +39,19 @@ test("consent-only status does not discard current-authority catalog or overwrit
  assert(!foreground.controller.signal.aborted); assert(background.controller.signal.aborted); assert(chatGPTScopeCurrent(scope));
  foreground.release(); background.release();
 });
+/** The account's own list is gone: only the built-in list shows, and none of it can be used until a refresh. */
+function assertAccountCatalogCleared() {
+ assert.deepEqual(chatGPTModels(), DEFAULT_CHATGPT_MODELS);
+ assert.throws(() => chatGPTScope(DEFAULT_CHATGPT_MODELS[0]!.id), /catalog is unavailable/);
+}
 test("account/full and catalog authority changes reject outstanding old leases without silently switching identity", async () => {
  const scope = chatGPTScope(model.id); const lease = chatGPTLease(scope, false); const request = pending.at(-1);
  ipc({ channel: "lh:chatgpt", kind: "state", stamp: { epoch: 2, authorityRevision: 2, revision: 6 }, status: status("B"), invalidate: "all" });
- assert.equal(chatGPTModels().length, 0); assert(!chatGPTScopeCurrent(scope));
+ assertAccountCatalogCleared(); assert(!chatGPTScopeCurrent(scope));
  reply(request, { epoch: 1, authorityRevision: 1, revision: 5, accountId: "A", accessToken: "dummy-old" });
  await assert.rejects(lease, /stale/);
  const refresh = refreshChatGPTModels([model as never]); reply(pending.at(-1), value("B", 7, "B", 2)); await refresh;
  const newScope = chatGPTScope(model.id); assert.equal(newScope.accountId, "B");
  ipc({ channel: "lh:chatgpt", kind: "state", stamp: { epoch: 2, authorityRevision: 3, revision: 8 }, status: status("B"), invalidate: "none" });
- assert.equal(chatGPTModels().length, 0); await assert.rejects(chatGPTLease(newScope, false));
+ assertAccountCatalogCleared(); await assert.rejects(chatGPTLease(newScope, false));
 });

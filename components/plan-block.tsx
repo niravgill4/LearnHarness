@@ -61,10 +61,10 @@ import { InteractionLayerOwner, useInteractionLayer } from "./interaction-layers
  * prose font renders text-xs at 11px). */
 export const PAD_X = 16;
 export const NODE_W_MIN = 96;
-export const NODE_H = 44;
+export const NODE_H = 50;
 
-// Width classes for the PROSE font (Source Sans 3 as shipped, text-xs
-// rendering at 11px): narrow stems and punctuation, wide m/w, caps +
+// Width classes for the PROSE font (Figtree as shipped, text-xs
+// rendering at 13px): narrow stems and punctuation, wide m/w, caps +
 // digits, everything else. Rates least-squares-fitted against
 // getComputedTextLength() measurements of the live plan titles
 // (2026-10-07 smoke) — residuals land within ±4px per LINE, so
@@ -78,15 +78,15 @@ const CAP_DIGIT = /[A-Z0-9]/;
 export function estimateLineWidth(line: string): number {
 	let w = 0;
 	for (const ch of line) {
-		if (NARROW_CHARS.has(ch)) w += 3.1;
-		else if (WIDE_CHARS.has(ch)) w += 9.2;
-		else if (CAP_DIGIT.test(ch)) w += 6.0;
-		else w += 5.4;
+		if (NARROW_CHARS.has(ch)) w += 3.7;
+		else if (WIDE_CHARS.has(ch)) w += 11.2;
+		else if (CAP_DIGIT.test(ch)) w += 8.3;
+		else w += 6.9;
 	}
 	return w;
 }
 /** Baseline-to-baseline distance of node titles. */
-export const LINE_H = 13;
+export const LINE_H = 16;
 export const GAP_X = 24;
 export const GAP_Y = 48;
 
@@ -300,11 +300,11 @@ export const GRAPH_PAD = 8;
 export const GLOW_MARGIN = 8;
 export const GLOW_BLUR = 5;
 export const GLOW_REACH = GLOW_MARGIN + 3 * GLOW_BLUR;
-/** Node titles render at text-xs (12.5px) in svg units. The in-chat block
+/** Node titles render at text-xs (13px) in svg units. The in-chat block
  *  scales up to fill the column but NEVER past the chat prose size
  *  (--lh-prose-size, 16px — the ladder's reading rung) — the width cap
  *  that makes that hold. */
-export const TEXT_CAP_SCALE = 16 / 12.5;
+export const TEXT_CAP_SCALE = 16 / 13;
 
 // ─── The owner's arrowhead (plan-graph round 5) ──────────────────────────────
 
@@ -442,7 +442,7 @@ export function edgePathD(
 // The simple look (owner, plan-graph round 4): rectangular boxes,
 // outlines/arrows/text in the strong line ink (white in dark, the
 // foreground in light); no fill on visited, today's gray look on upcoming,
-// and the current node carries a faint yellow glow (a blurred yellow fill
+// and the current node carries a the theme accent glow (a blurred yellow fill
 // bleeding over the edges). The IN-CHAT block is monochrome instead — no
 // status language; the popup/window show the progression.
 const BOX: Record<PlanNodeStatus, string> = {
@@ -570,7 +570,7 @@ export function PlanDiagram({
 				>
 					<path d={ARROW_HEAD} className="fill-border" />
 				</marker>
-				{/* The current node's highlight: a faint yellow fill BLURRED so it
+				{/* The current node's highlight: a the theme accent fill BLURRED so it
 				    bleeds out over the node's edges (owner). Generous filter region
 				    so the blur never clips at its own bounds. */}
 				<filter id={`${markerId}-glow`} x="-60%" y="-60%" width="220%" height="220%">
@@ -617,7 +617,7 @@ export function PlanDiagram({
 				// horizontally too now (text-first sizing round, 2026-10-07).
 				const h = layout.nodeH.get(n.id) ?? NODE_H;
 				const w = layout.nodeW.get(n.id) ?? NODE_W_MIN;
-				const y0 = (h - lines.length * LINE_H) / 2 + 10;
+				const y0 = (h - lines.length * LINE_H) / 2 + 12;
 				return (
 					<g
 						key={n.id}
@@ -625,15 +625,16 @@ export function PlanDiagram({
 						data-testid={`plan-node-${n.id}`}
 						data-status={status}
 					>
-						{/* Rectangular — no corner rounding (owner). */}
+						
 						<rect
 							width={w}
 							height={h}
+							rx={12}
 							className={monochrome ? MONO_BOX : BOX[status]}
 							strokeWidth={STROKE_W}
 						/>
 						{glow && (
-							// The current node's highlight: faint yellow, blurred so it
+							// The current node's highlight: the theme accent, blurred so it
 							// bleeds over the edges — static, no pulse (owner, round 6).
 							// Paints ABOVE the box fill (owner, round 10): the round-9
 							// background fill no longer dims the glow inside the box,
@@ -643,7 +644,8 @@ export function PlanDiagram({
 								y={-GLOW_MARGIN}
 								width={w + 2 * GLOW_MARGIN}
 								height={h + 2 * GLOW_MARGIN}
-								className="fill-yellow-400/25"
+								rx={18}
+								className="fill-lh-accent/25"
 								filter={`url(#${markerId}-glow)`}
 							/>
 						)}
@@ -871,8 +873,8 @@ export function PlanPopup({ messages, onClose }: { messages: readonly PopupMessa
 			data-testid="plan-popup"
 			// SESSION-SCOPED (absolute, not fixed): the chat page mounts this
 			// INSIDE the session-area div — below the drag bar, right of the
-			// sidebar. 80% + blur: the transcript ghosts through.
-			className="pointer-events-auto absolute inset-0 z-40 flex flex-col bg-background/80 p-4 backdrop-blur-sm"
+			// sidebar. Opaque, so the transcript never shows behind the graph.
+			className="pointer-events-auto absolute inset-0 z-40 flex flex-col bg-background p-6"
 			// Ranked inside the session's bounded view stack, below app modals.
 			style={{ zIndex: 100 + layer.order }}
 			role="region"
@@ -882,8 +884,8 @@ export function PlanPopup({ messages, onClose }: { messages: readonly PopupMessa
 			}}
 		>
 			<div className="mb-2 flex items-center gap-2">
-				<span className="text-sm font-medium">The plan</span>
-				<span className="text-xs text-muted-foreground">live — statuses derive from your check outcomes</span>
+				<h2 className="lh-pane-title">The plan</h2>
+				<span className="text-sm text-muted-foreground">It updates as you answer.</span>
 				<Hint label="Close" binding="escape" side="left">
 <button
 					type="button"
@@ -943,7 +945,7 @@ export function PlanPopup({ messages, onClose }: { messages: readonly PopupMessa
 									type="button"
 									aria-label="Zoom out"
 									onClick={() => stepZoom(1 / 1.25)}
-									className="pointer-events-auto flex size-7 items-center justify-center rounded-md border border-border/70 bg-card/80 text-muted-foreground backdrop-blur transition-colors hover:bg-accent hover:text-foreground"
+									className="pointer-events-auto lh-tool text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 								>
 									<MinusIcon className="size-3.5" />
 								</button>
@@ -954,7 +956,7 @@ export function PlanPopup({ messages, onClose }: { messages: readonly PopupMessa
 									aria-label="Fit plan to screen"
 									onClick={fitView}
 									data-testid="plan-popup-fit"
-									className="pointer-events-auto flex size-7 items-center justify-center rounded-md border border-border/70 bg-card/80 text-muted-foreground backdrop-blur transition-colors hover:bg-accent hover:text-foreground"
+									className="pointer-events-auto lh-tool text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 								>
 									<MaximizeIcon className="size-3.5" />
 								</button>
@@ -964,7 +966,7 @@ export function PlanPopup({ messages, onClose }: { messages: readonly PopupMessa
 									type="button"
 									aria-label="Zoom in"
 									onClick={() => stepZoom(1.25)}
-									className="pointer-events-auto flex size-7 items-center justify-center rounded-md border border-border/70 bg-card/80 text-muted-foreground backdrop-blur transition-colors hover:bg-accent hover:text-foreground"
+									className="pointer-events-auto lh-tool text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 								>
 									<PlusIcon className="size-3.5" />
 								</button>

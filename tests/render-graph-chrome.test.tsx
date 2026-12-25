@@ -50,10 +50,12 @@ describe("GraphChromeRow — the empty-graph ruling (owner, 2026-09-25)", () => 
 		assert.equal(html.split("graph-chrome-fade-in").length - 1, 1, "only the inventory button has the appearance animation");
 	});
 
-	it("empty graph uses the same session-first lead and secondary material guidance as home", () => {
+	it("empty graph explains what will appear there and draws no canvas", () => {
 		const html = renderToStaticMarkup(createElement(ServerEventsProvider, { children: createElement(GraphView, {}) }));
-		assert.ok(html.includes("<p>Start a session to begin learning.</p>"));
-		assert.ok(html.includes("Attach your material with the paperclip or drag and drop.</p>"));
+		assert.ok(html.includes("<strong>Your first connection is waiting.</strong>"));
+		assert.ok(html.includes("As you learn, your ideas and their reasoning take shape here."));
+		assert.match(html, /role="img" aria-label="A question leads to/, "the drawing has a text alternative");
+		assert.ok(!html.includes("<canvas"));
 		assert.ok(!html.includes("import notes to build"));
 	});
 

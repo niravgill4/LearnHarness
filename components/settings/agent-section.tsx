@@ -379,6 +379,7 @@ export function AgentSection({
 	 *  state grays the row; per-engine marks ride the menu rows. */
 	const [engineKeys, setEngineKeys] = useState<Partial<Record<SearchEngineId, boolean>>>({});
 	const [prompts, setPrompts] = useState<PromptView | null>(null);
+	const [promptsError, setPromptsError] = useState("");
 	const [openSegment, setOpenSegment] = useState<string | null>(null);
 	const [segmentDraft, setSegmentDraft] = useState<Record<string, string>>({});
 	const [segmentStatus, setSegmentStatus] = useState<string | null>(null);
@@ -405,8 +406,8 @@ export function AgentSection({
 	 *  initial mount fetch below owns the loading/null state). */
 	const readPrompts = useCallback(() => {
 		fetch("/api/settings/prompts")
-			.then((r) => r.json())
-			.then((body: PromptView) => setPrompts(body))
+			.then((r) => (r.ok ? r.json() : null))
+			.then((body: PromptView | null) => { if (body) setPrompts(body); })
 			.catch(() => {});
 	}, []);
 
@@ -422,9 +423,12 @@ export function AgentSection({
 
 	useEffect(() => {
 		fetch("/api/settings/prompts")
-			.then((r) => r.json())
-			.then((body: PromptView) => setPrompts(body))
-			.catch(() => setPrompts(null));
+			.then(async (r) => {
+				const body = await r.json();
+				if (r.ok) setPrompts(body as PromptView);
+				else setPromptsError(body.error ?? "Prompts could not be loaded.");
+			})
+			.catch(() => setPromptsError("Prompts could not be loaded."));
 		fetch("/api/keys")
 			.then((r) => r.json())
 			.then((body: { keys: { id: string; present: boolean }[] }) => {
@@ -583,7 +587,7 @@ export function AgentSection({
 				{open && (
 					<div className="mt-1 flex flex-col gap-2">
 						<div>
-							<p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground/70">Source</p>
+							<p className="mb-1 text-xs text-muted-foreground/70">Source</p>
 							<textarea
 								readOnly
 								value={info.sourceText}
@@ -592,7 +596,7 @@ export function AgentSection({
 							/>
 						</div>
 						<div>
-							<p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground/70">Override</p>
+							<p className="mb-1 text-xs text-muted-foreground/70">Override</p>
 							<textarea
 								value={segmentDraft[info.path] ?? info.overrideText ?? ""}
 								onChange={(e) => setSegmentDraft({ ...segmentDraft, [info.path]: e.target.value })}
@@ -1041,14 +1045,14 @@ export function AgentSection({
 
 			<SettingsGroup label="System prompts" testid="group-prompts">
 				{prompts === null ? (
-					<p className="text-xs text-muted-foreground/70">Loading prompt segments…</p>
+					<p className="text-xs text-muted-foreground/70">{promptsError || "Loading prompt segments…"}</p>
 				) : (
 					<div className="flex flex-col gap-4">
 						{/* Teacher, Prober, Practice, Shared — shared chunks once,
 						    each agent's own section in prompt-assembly order. */}
 						{sectionedSegments(prompts).map((section) => (
 							<div key={section.id} data-testid={`prompt-section-${section.id}`}>
-								<p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground/70">
+								<p className="mb-1 text-xs text-muted-foreground/70">
 									{section.label}
 								</p>
 								<div className="flex flex-col gap-2">

@@ -15,5 +15,7 @@ export type Pt = { x: number; y: number };
 export function clusterHue(id: string): number {
 	let h = 0;
 	for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) % 360;
-	return h;
+	// Leaf green through sky to violet: the range that sits with the landscapes
+	// and never reads as an error red.
+	return 75 + Math.round((h * 215) / 360);
 }

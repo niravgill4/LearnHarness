@@ -31,6 +31,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { PROMPTS_OVERRIDE_DIR } from "../../config.ts";
+import { cloudMode } from "../core/cloud-mode.ts";
+import { CLOUD_UNAVAILABLE } from "../core/cloud-routes.ts";
 import { isValidSegmentPath } from "../core/prompt-segments.ts";
 import type { PromptOverrideStore } from "../core/ports.ts";
 import { removeLeftoverTemps, writeFileAtomicSync } from "./atomic-write.ts";
@@ -43,6 +45,7 @@ function overrideFileFor(segmentPath: string): string {
 /** The store adapter (core/ports.ts). */
 export const promptOverrides: PromptOverrideStore = {
 	listOverrides(): string[] {
+		if (cloudMode()) return []; // one file set for the whole server
 		const out: string[] = [];
 		const walk = (dir: string, prefix: string) => {
 			let entries: fs.Dirent[];
@@ -62,7 +65,7 @@ export const promptOverrides: PromptOverrideStore = {
 	},
 
 	readOverride(segmentPath: string): string | null {
-		if (!isValidSegmentPath(segmentPath)) return null;
+		if (cloudMode() || !isValidSegmentPath(segmentPath)) return null;
 		try {
 			return fs.readFileSync(overrideFileFor(segmentPath), "utf-8");
 		} catch {
@@ -71,6 +74,7 @@ export const promptOverrides: PromptOverrideStore = {
 	},
 
 	writeOverride(segmentPath: string, text: string): void {
+		if (cloudMode()) throw new Error(CLOUD_UNAVAILABLE);
 		if (!isValidSegmentPath(segmentPath)) return;
 		const file = overrideFileFor(segmentPath);
 		fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -78,6 +82,7 @@ export const promptOverrides: PromptOverrideStore = {
 	},
 
 	deleteOverride(segmentPath: string): void {
+		if (cloudMode()) throw new Error(CLOUD_UNAVAILABLE);
 		if (!isValidSegmentPath(segmentPath)) return;
 		try {
 			fs.unlinkSync(overrideFileFor(segmentPath));

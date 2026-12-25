@@ -3,38 +3,13 @@
    ========================================================================== */
 
 /* Answer Mode Toggle Bar */
-.practice-answer-tools {
-	padding: 8px 12px 0;
-}
-.practice-answer-modes {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: 6px;
-	margin-bottom: 8px;
-	font-size: 12px;
-}
-.practice-answer-modes button {
-	border: 1px solid var(--border);
-	border-radius: 8px;
-	min-height: 40px;
-	padding: 8px 14px;
-	cursor: pointer;
-	color: var(--muted-foreground);
-	background: transparent;
-	font-weight: 500;
-	transition: all 0.15s ease;
-}
-.practice-answer-modes button[aria-pressed="true"] {
-	background: var(--accent);
-	color: var(--foreground);
-	border-color: var(--foreground);
-}
-.practice-answer-modes span {
-	margin-left: auto;
-	color: var(--muted-foreground);
-	font-size: 11px;
-}
+.practice-answer-tools { padding:6px 0 0; }
+[data-testid="practice-dock"] .practice-answer-tools { padding:6px 16px 0; }
+.practice-answer-modes { display:inline-flex; align-items:center; flex-wrap:wrap; gap:2px; margin-bottom:10px; padding:3px; border-radius:99px; background:color-mix(in oklab,var(--foreground) 6%,transparent); }
+.practice-answer-modes button { min-height:34px; padding:0 15px; border-radius:99px; color:var(--muted-foreground); font-size:14px; font-weight:500; cursor:pointer; transition:color .16s ease,background-color .16s ease; }
+.practice-answer-modes button[aria-pressed="true"] { background:var(--raised); color:var(--foreground); font-weight:600; box-shadow:var(--lift-1); }
+.dark .practice-answer-modes button[aria-pressed="true"] { background:color-mix(in oklab,var(--foreground) 13%,var(--card)); }
+.practice-answer-modes span { padding:0 12px; color:var(--muted-foreground); font-size:14px; }
 
 /* Drawing Root Container (Inline) */
 .practice-drawing-root.is-inline-view {
@@ -127,13 +102,13 @@
 	flex: 1;
 	max-width: 740px;
 	border-radius: 16px;
-	background: rgba(18, 24, 20, 0.94);
+	background: var(--raised);
 	backdrop-filter: blur(28px);
 	-webkit-backdrop-filter: blur(28px);
-	border: 1px solid rgba(255, 255, 255, 0.16);
-	box-shadow: 0 16px 40px -6px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(0, 0, 0, 0.25);
+	border: 1px solid color-mix(in oklab, var(--foreground) 16%, transparent);
+	box-shadow: var(--lift-3);
 	padding: 12px 18px;
-	color: #f2f5f2;
+	color: var(--foreground);
 	animation: practice-slide-in 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 	transition: all 0.2s ease;
 	user-select: none;
@@ -171,9 +146,9 @@
 	text-transform: uppercase;
 	padding: 3px 8px;
 	border-radius: 6px;
-	background: rgba(184, 213, 170, 0.22);
-	color: #b8d5aa;
-	border: 1px solid rgba(184, 213, 170, 0.35);
+	background: var(--bubble);
+	color: var(--lh-accent);
+	border: 0;
 	user-select: none;
 	-webkit-user-select: none;
 	-webkit-touch-callout: none;
@@ -184,7 +159,7 @@
 	gap: 4px;
 	border: none;
 	background: transparent;
-	color: #a4b3a7;
+	color: var(--muted-foreground);
 	font-size: 11.5px;
 	font-weight: 500;
 	padding: 3px 8px;
@@ -196,14 +171,14 @@
 	-webkit-touch-callout: none;
 }
 .practice-fs-collapse-toggle:hover {
-	background: rgba(255, 255, 255, 0.08);
-	color: #ffffff;
+	background: color-mix(in oklab, var(--foreground) 8%, transparent);
+	color: var(--foreground);
 }
 .practice-fs-question-content {
 	margin-top: 8px;
 	font-size: 13.5px;
 	line-height: 1.55;
-	color: #e4ebe5;
+	color: var(--foreground);
 	max-height: 24vh;
 	overflow-y: auto;
 	padding-right: 6px;
@@ -228,20 +203,20 @@
 	min-height: 44px;
 	padding: 0 20px;
 	border-radius: 9999px;
-	background: #10b981;
-	color: #0b140e;
+	background: var(--primary);
+	color: var(--primary-foreground);
 	font-size: 14px;
 	font-weight: 700;
-	border: 1px solid rgba(255, 255, 255, 0.35);
-	box-shadow: 0 8px 24px -2px rgba(16, 185, 129, 0.4), 0 0 0 1px rgba(0, 0, 0, 0.2);
+	border: 1px solid color-mix(in oklab, var(--foreground) 17%, transparent);
+	box-shadow: var(--lift-2);
 	cursor: pointer;
 	user-select: none;
 	transition: transform 0.15s ease, background-color 0.15s ease;
 	flex-shrink: 0;
 }
 .practice-fs-done-btn:hover {
-	background: #059669;
-	color: #ffffff;
+	background: color-mix(in oklab, var(--primary) 88%, var(--foreground));
+	color: var(--primary-foreground);
 	transform: scale(1.03);
 }
 .practice-fs-done-btn:active {
@@ -268,12 +243,12 @@
 	gap: 6px;
 	padding: 6px 12px;
 	border-radius: 9999px;
-	background: rgba(18, 24, 20, 0.92);
+	background: var(--raised);
 	backdrop-filter: blur(28px);
 	-webkit-backdrop-filter: blur(28px);
-	border: 1px solid rgba(255, 255, 255, 0.16);
-	box-shadow: 0 20px 48px -8px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(0, 0, 0, 0.3);
-	color: #e4ebe5;
+	border: 1px solid color-mix(in oklab, var(--foreground) 16%, transparent);
+	box-shadow: var(--lift-3);
+	color: var(--foreground);
 	user-select: none;
 }
 
@@ -283,8 +258,8 @@
 	align-items: center;
 	padding: 3px;
 	border-radius: 9999px;
-	background: rgba(0, 0, 0, 0.15);
-	border: 1px solid rgba(255, 255, 255, 0.08);
+	background: color-mix(in oklab, var(--foreground) 6%, transparent);
+	border: 1px solid color-mix(in oklab, var(--foreground) 8%, transparent);
 	gap: 2px;
 }
 .practice-tool-segment {
@@ -298,19 +273,19 @@
 	background: transparent;
 	color: inherit;
 	opacity: 0.75;
-	font-size: 12px;
+	font-size:13px;
 	font-weight: 500;
 	cursor: pointer;
 	transition: all 0.15s ease;
 }
 .practice-tool-segment:hover {
 	opacity: 1;
-	background: rgba(255, 255, 255, 0.08);
+	background: color-mix(in oklab, var(--foreground) 8%, transparent);
 }
 .practice-tool-segment.is-active {
 	opacity: 1;
-	background: #b8d5aa;
-	color: #0e1711 !important;
+	background: var(--primary);
+	color: var(--primary-foreground) !important;
 	font-weight: 600;
 	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
 }
@@ -319,7 +294,7 @@
 .practice-toolbar-separator {
 	width: 1px;
 	height: 22px;
-	background: rgba(255, 255, 255, 0.12);
+	background: color-mix(in oklab, var(--foreground) 12%, transparent);
 	margin: 0 2px;
 	flex-shrink: 0;
 }
@@ -347,11 +322,11 @@
 	padding: 0;
 }
 .practice-size-chip:hover {
-	background: rgba(255, 255, 255, 0.08);
+	background: color-mix(in oklab, var(--foreground) 8%, transparent);
 }
 .practice-size-chip.is-active {
-	border-color: rgba(255, 255, 255, 0.3);
-	background: rgba(255, 255, 255, 0.12);
+	border-color: color-mix(in oklab, var(--foreground) 15%, transparent);
+	background: color-mix(in oklab, var(--foreground) 12%, transparent);
 }
 .practice-inline-two-row-toolbar .practice-size-chip.is-active {
 	border-color: var(--border);
@@ -365,11 +340,11 @@
 .practice-eraser-ring {
 	display: block;
 	border-radius: 50%;
-	border: 1.5px dashed #a4b3a7;
+	border: 1.5px dashed var(--control-line);
 	transition: transform 0.15s ease;
 }
 .practice-size-chip.is-active .practice-eraser-ring {
-	border-color: #ffffff;
+	border-color: var(--foreground);
 	border-style: solid;
 }
 .practice-inline-two-row-toolbar .practice-size-chip.is-active .practice-eraser-ring {
@@ -385,8 +360,8 @@
 	min-height: 32px;
 	padding: 0 10px;
 	border-radius: 9999px;
-	border: 1px solid rgba(255, 255, 255, 0.14);
-	background: rgba(255, 255, 255, 0.06);
+	border: 1px solid color-mix(in oklab, var(--foreground) 14%, transparent);
+	background: color-mix(in oklab, var(--foreground) 6%, transparent);
 	color: inherit;
 	font-size: 11.5px;
 	font-weight: 500;
@@ -422,7 +397,7 @@
 	transform: scale(1.15);
 }
 .practice-color-swatch.is-active {
-	border-color: #ffffff;
+	border-color: var(--foreground);
 	transform: scale(1.15);
 }
 .practice-inline-two-row-toolbar .practice-color-swatch.is-active {
@@ -466,7 +441,7 @@
 	transition: all 0.15s ease;
 }
 .practice-action-btn:hover:not(:disabled) {
-	background: rgba(255, 255, 255, 0.08);
+	background: color-mix(in oklab, var(--foreground) 8%, transparent);
 }
 .practice-inline-two-row-toolbar .practice-action-btn:hover:not(:disabled) {
 	background: var(--accent);
@@ -483,11 +458,11 @@
 	min-width: 44px;
 	height: 32px;
 	padding: 0 6px;
-	font-size: 11px;
+	font-size:13px;
 	font-weight: 600;
 	font-variant-numeric: tabular-nums;
-	background: rgba(255, 255, 255, 0.06);
-	border: 1px solid rgba(255, 255, 255, 0.12);
+	background: color-mix(in oklab, var(--foreground) 6%, transparent);
+	border: 1px solid color-mix(in oklab, var(--foreground) 12%, transparent);
 	border-radius: 8px;
 	color: inherit;
 	cursor: pointer;
@@ -506,10 +481,10 @@
 	min-height: 32px;
 	padding: 0 10px;
 	border-radius: 9999px;
-	border: 1px solid rgba(255, 255, 255, 0.12);
-	background: rgba(255, 255, 255, 0.06);
+	border: 1px solid color-mix(in oklab, var(--foreground) 12%, transparent);
+	background: color-mix(in oklab, var(--foreground) 6%, transparent);
 	color: inherit;
-	font-size: 11px;
+	font-size:13px;
 	font-weight: 500;
 	cursor: pointer;
 	transition: all 0.15s ease;
@@ -522,12 +497,11 @@
 	width: 7px;
 	height: 7px;
 	border-radius: 50%;
-	background: #6b7280;
+	background: var(--control-line);
 	transition: background-color 0.2s ease;
 }
 .practice-finger-toggle.is-active .practice-finger-dot {
-	background: #10b981;
-	box-shadow: 0 0 6px #10b981;
+	background: var(--lh-accent);
 }
 
 /* Fullscreen Expand Button (Inline Toolbar) */
@@ -538,18 +512,17 @@
 	min-height: 34px;
 	padding: 0 14px;
 	border-radius: 9999px;
-	background: #2563eb;
-	color: #ffffff;
-	font-size: 12px;
+	background: var(--primary);
+	color: var(--primary-foreground);
+	font-size:13px;
 	font-weight: 600;
 	border: none;
 	cursor: pointer;
-	box-shadow: 0 2px 8px rgba(37, 99, 235, 0.3);
 	transition: all 0.15s ease;
 	margin-left: auto;
 }
 .practice-expand-fullscreen-btn:hover {
-	background: #1d4ed8;
+	background: color-mix(in oklab, var(--primary) 88%, var(--foreground));
 	transform: scale(1.02);
 }
 
@@ -561,7 +534,7 @@
 	width: 100%;
 	overflow: hidden;
 	background-color: #ffffff;
-	background-image: radial-gradient(circle, #cbd5e1 1.2px, transparent 1.2px);
+	background-image: radial-gradient(circle, #cfdad3 1.2px, transparent 1.2px);
 	touch-action: none;
 	user-select: none;
 	-webkit-user-select: none;
@@ -578,7 +551,7 @@
 	width: 100vw;
 	height: 100dvh;
 	background-color: #ffffff;
-	background-image: radial-gradient(circle, #cbd5e1 1.4px, transparent 1.4px);
+	background-image: radial-gradient(circle, #cfdad3 1.4px, transparent 1.4px);
 }
 
 .practice-infinite-viewport.is-panning {
@@ -611,7 +584,7 @@
 	pointer-events: none;
 	font-size: 15px;
 	font-weight: 500;
-	color: #94a3b8;
+	color: #5c6f64;
 	letter-spacing: 0.02em;
 }
 
@@ -635,14 +608,14 @@
 	justify-content: space-between;
 	padding: 8px 14px;
 	background: var(--card);
-	font-size: 11px;
+	font-size:13px;
 	color: var(--muted-foreground);
 	border-top: 1px solid var(--border);
 }
 
 .practice-error-banner {
 	color: var(--destructive);
-	font-size: 12px;
+	font-size:13px;
 	padding: 10px;
 }
 

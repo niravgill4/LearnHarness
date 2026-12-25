@@ -75,7 +75,7 @@ it("same-mode theme/override changes feed new paint to the mounted graph without
 		await act(async () => live.onAppearanceChange({ theme: gruvbox.id }));
 		assert.equal(live.resolvedMode, "dark");
 		assert.ok(feeds.length > count, "dark→dark palette switching refreshes captured canvas paint");
-		assert.equal(feeds.at(-1)!.colors.node, gruvbox.colors.text);
+		assert.equal(feeds.at(-1)!.colors.node, gruvbox.colors.accent);
 		assert.equal(feeds.at(-1)!.colors.edge, gruvbox.colors.textMuted);
 		await act(async () => live.onAppearanceChange({ theme: gruvbox.id, colors: { text: "#123456", textMuted: "#654321" } }));
 		assert.equal(feeds.at(-1)!.colors.hoverText, "#123456");
@@ -113,7 +113,7 @@ it("a server palette refresh cannot overwrite newer live colors or mode; typogra
 		// Simulate <html> rewritten by a refreshed layout before provider effects.
 		document.documentElement.className = "dark";
 		document.documentElement.style.setProperty("--foreground", "#111111");
-		await act(async () => render({ colors: { text: "#111111" } }, { ...DEFAULT_THEME, mode: "light" }));
+		await act(async () => render({ colors: { text: "#111111" } }, { ...DEFAULT_THEME, mode: "dark" }));
 		assert.equal(document.documentElement.classList.contains("light"), true);
 		assert.equal(document.documentElement.style.getPropertyValue("--foreground"), "#123456");
 		assert.match(document.documentElement.style.getPropertyValue("--font-prose"), /Georgia/);

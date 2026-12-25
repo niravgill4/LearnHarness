@@ -162,8 +162,8 @@ it("minimal home refreshes its snapshot and summary immediately after source del
 		throw new Error("No synthetic cost response");
 	};
 	await mount(<MinimalHome />);
-	assert.match(document.querySelector('[data-testid="knowledge-summary"]')!.textContent!, /1 imported note/);
+	assert.match(document.querySelector('[data-testid="knowledge-summary"]')!.textContent!, /Imported notes1$/);
 	await click("open-chain-table"); await click("cluster-checkbox-a"); await click("chain-delete"); await click("source-delete-confirm");
-	assert.match(document.querySelector('[data-testid="knowledge-summary"]')!.textContent!, /0 imported notes/);
+	assert.match(document.querySelector('[data-testid="knowledge-summary"]')!.textContent!, /Imported notes0Start a session below/);
 	assert.equal(document.querySelector('[data-testid="cluster-checkbox-a"]'), null);
 });

@@ -14,8 +14,11 @@
  * keys return FORBIDDEN here.
  */
 import { keyValue } from "@/src/server";
+import { withAccountKeys } from "@/lib/supabase/account-context";
 
-export async function GET() {
+export function GET() { return withAccountKeys(mintToken); }
+
+async function mintToken() {
 	const key = keyValue("DEEPGRAM_API_KEY");
 	if (!key) {
 		return Response.json(
