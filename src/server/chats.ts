@@ -1,12 +1,13 @@
 import { abortExtraction, extractionStatuses } from "../agent/subagents/extraction.ts";
-import { isJobLive } from "../agent/subagents/aborts.ts";
+import { fireJobAbort, isJobLive } from "../agent/subagents/aborts.ts";
 import { coverageOf } from "../core/coverage.ts";
 import { deleteChatTraces, type ChatDeleteMode, type ChatDeletionStats } from "../core/graph-deletion.ts";
 import { titleFromPrompt } from "../core/contracts.ts";
 import { graphRevision } from "./graph.ts";
 import { stores } from "./stores.ts";
 import { isTurnRunning } from "./turn-liveness.ts";
-import { clearTurnFailure } from "./turn-runs.ts";
+import { abortTurn, clearTurnFailure } from "./turn-runs.ts";
+import { accountSessionCopies, removeSessionCopy } from "../store/session-copies.ts";
 import { discardChatDeliveries } from "./jobs.ts";
 import { sideChats } from "./side-chat.ts";
 
@@ -156,6 +157,24 @@ function finishChatRecordDeletion(chatId: string): number {
 		sideChats.stopAll(chatId); // a running side answer has nowhere left to land
 	}
 	return jobsRemoved;
+}
+
+/** After an account is deleted, stop its work on this server and remove its
+ * session copies. `known` adds sessions whose copy records no owner. Copies on
+ * other servers are refused by sessionAccess, since nobody owns them now. */
+export function purgeAccountSessions(userId: string, known: readonly string[] = []): void {
+	for (const chatId of new Set([...accountSessionCopies(userId), ...known])) {
+		try {
+			// Jobs are killed, not aborted: an abort notice would wake the tutor.
+			for (const job of stores.jobStore.listJobs(chatId)) fireJobAbort(job.id);
+			abortExtraction(chatId);
+			sideChats.stopAll(chatId);
+			discardChatDeliveries(chatId);
+			removeSessionCopy(chatId); // before the turn: its last save finds no session
+			abortTurn(chatId);
+			clearTurnFailure(chatId);
+		} catch (error) { console.error(`[account] could not clear session ${chatId}:`, error); }
+	}
 }
 
 /** One session's coverage read (extraction-UX redesign, owner dispatch
