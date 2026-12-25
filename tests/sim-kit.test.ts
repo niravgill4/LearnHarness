@@ -104,6 +104,10 @@ describe("simulation checks (script sandbox, no browser)", () => {
 		assert.ok(report.fit!.x[0]! < -1.9 && report.fit!.x[1]! > 1.9);
 		assert.deepEqual(report.fit!.y, [-1, 1]);
 		assert.match(await problems(swing("[-0.05, 0.05]")), /leaves the picture/);
+		// A function's line may run off the edge. The sandbox once widened the view to follow it.
+		const sloping = await checkSimCode("sim({ view: { x: [0, 80], y: [0, 160] }, draw(c) { c.curve((x) => 60 - x); c.curve((x) => 40 - x, { under: true }); } })");
+		assert.deepEqual(sloping.problems, []);
+		assert.equal(sloping.fit, undefined);
 	});
 	it("has no way out of the sandbox", async () => {
 		for (const name of ["process", "require", "fetch", "XMLHttpRequest", "globalThis.document"]) assert.match(await problems(`if (typeof ${name} !== "undefined") throw new Error("reachable"); sim({ draw(c) { c.dot([1, 1]) } })`), /^$/, name);
