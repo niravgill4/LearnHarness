@@ -16,9 +16,10 @@ export default async function ChatPage({
 	searchParams: Promise<{ prompt?: string }>;
 }) {
 	const [{ id }, { prompt }] = await Promise.all([params, searchParams]);
-	let chat = getChat(id);
 	let settings = readSettingsRecord();
 	const client = await createClient();
+	// In cloud mode only a restored record is this account's; the cache is shared.
+	let chat = client ? null : getChat(id);
 	if (client) {
 		const { data: { user } } = await client.auth.getUser();
 		if (user) {

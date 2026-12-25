@@ -123,20 +123,10 @@ test("a shared server runs only the listed plugins and operations, whatever was 
 });
 
 test("one account cannot name another account's session in a plugin call", async () => {
-	const chats = [{ id: "chat_a", user_id: "user_a" }, { id: "chat_b", user_id: "user_b" }];
-	const client = (userId: string | null) => ({
-		auth: { getUser: async () => ({ data: { user: userId ? { id: userId } : null } }) },
-		from: () => {
-			const filters: [string, string][] = [];
-			const query = {
-				select: () => query,
-				eq: (column: string, value: string) => { filters.push([column, value]); return query; },
-				maybeSingle: async () => ({ data: chats.find((row) => filters.every(([column, value]) => (row as Record<string, string>)[column] === value)) ?? null, error: null }),
-			};
-			return query;
-		},
-	}) as any;
-	const status = async (user: string | null, input: unknown) => (await pluginCallRefusal(client(user), { operation: "get-session-poses", input }))?.status;
+	const owners: Record<string, string> = { chat_a: "user_a", chat_b: "user_b" };
+	const client = (userId: string | null) => ({ auth: { getUser: async () => ({ data: { user: userId ? { id: userId } : null } }) } }) as any;
+	const access = async (userId: string, chatId: string) => owners[chatId] === userId ? "owned" as const : "missing" as const;
+	const status = async (user: string | null, input: unknown) => (await pluginCallRefusal(client(user), { operation: "get-session-poses", input }, access))?.status;
 	assert.equal(await status("user_a", { sessionId: "chat_a" }), undefined);
 	assert.equal(await status("user_a", { sessionId: "chat_b" }), 404);
 	assert.equal(await status("user_b", { sessionId: "chat_a" }), 404);

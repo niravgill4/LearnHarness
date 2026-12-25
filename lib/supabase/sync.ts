@@ -1,4 +1,5 @@
 import { createAdminClient } from "./server";
+import { sessionAccess } from "./session-access";
 import type { ChatRecord, GraphChain, GraphNode, NotesSource, Position, PlanTree, LhMessage, TurnUsage } from "@/src/core";
 
 /**
@@ -109,10 +110,12 @@ export async function deleteChatFromCloud(chatId: string, userId?: string): Prom
 	}
 }
 
-export async function restoreChatFromCloud(chatId: string, userId: string, client: ReturnType<typeof createAdminClient> = createAdminClient()): Promise<ChatRecord | null> {
+export async function restoreChatFromCloud(chatId: string, userId: string, client: ReturnType<typeof createAdminClient> = createAdminClient(), access = sessionAccess): Promise<ChatRecord | null> {
 	try {
 		const supabase = client;
 		if (!supabase) return null;
+		// Every restore fills the shared cache, so check here for all callers.
+		if (await access(userId, chatId) !== "owned") return null;
 
 		const { data: chatRow } = await supabase
 			.from("chats")
