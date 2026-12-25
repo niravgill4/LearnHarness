@@ -37,6 +37,7 @@ it("same-mode theme/override changes feed new paint to the mounted graph without
 				case "/api/graph/render-settings": return Response.json({});
 				case "/api/graph/status": return Response.json({ runs: [] });
 				case "/api/graph/costs": return Response.json(null);
+				case "/api/graph/practice": return Response.json({ results: [] });
 				default: throw new Error(`Unexpected fixture fetch: ${input}`);
 			}
 		},
