@@ -40,7 +40,7 @@ npm start              # serve the production build with Next
 npm run dev -- -H 0.0.0.0     # then browse to http://<this machine's IP>:3000
 ```
 
-The API accepts `localhost` and IP addresses as the host name. To use any other name (`mymac.local`, a reverse-proxy domain), list it in `LH_ALLOWED_HOSTS`. Browser writes must come from the same origin as the page.
+The API accepts `localhost` and IP addresses as the host name. To use any other name (`mymac.local`, a reverse-proxy domain, a tunnel address), list it in `LH_ALLOWED_HOSTS`. Browser writes must come from the same origin as the page.
 
 ## Configuration
 
