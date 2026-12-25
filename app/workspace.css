@@ -108,7 +108,7 @@ button:disabled { cursor:not-allowed; }
 .session-composer [data-file-path-input] { min-height:52px; padding:6px 8px; font-family:var(--font-prose); font-size:17px; line-height:1.5; }
 .composer-surface .session-composer [data-file-path-input]:focus-visible { outline:none; }
 .composer-toolbar { min-height:40px; align-items:center; }
-.composer-toolbar > button[type="submit"] { width:42px; height:42px; }
+.composer-toolbar > button[type="submit"]:not([data-testid="next-problem-button"]) { width:42px; height:42px; }
 .composer-toolbar [data-testid="attach-files"] { width:38px; height:38px; border-radius:50%; }
 .composer-toolbar .composer-stats { min-height:38px; font-size:14px; }
 .composer-stats [data-testid="model-control"] { min-width:0; max-width:300px; }
