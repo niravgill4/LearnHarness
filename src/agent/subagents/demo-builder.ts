@@ -7,7 +7,7 @@ import { runSubagent, subagentEngine } from "./pi-run.ts";
 import type { DemoResult } from "../../core/contracts.ts";
 import { buildDemoSrcDoc, simDocument } from "../../core/demo-document.ts";
 import type { SimReport } from "../../sim-kit/check.ts";
-import { getHeadless, type DemoRunResult, type HeadlessApi } from "./headless.ts";
+import { getHeadless, type DemoRunResult, type HeadlessApi, type HeadlessSession } from "./headless.ts";
 import { healToolRecord } from "../tools/heal.ts";
 import { proveSim, resizePhoto } from "../../../lib/isolated-parse.ts";
 import { cleanHtml, cleanSimCode, draftFromText, shareConstants, type Draft } from "./demo-draft.ts";
@@ -122,6 +122,8 @@ const LOOK_AS_TEXT = `To fix something, reply with the complete corrected versio
 const MAX_LOOKS = 2;
 /** A look that takes longer than this is dropped, and the demo goes out as it is. */
 const LOOK_TIMEOUT_MS = 4 * 60_000;
+/** With less time than this, a look isn't started. */
+const MIN_LOOK_MS = 30_000;
 
 interface PassedDemo {
 	html: string;
@@ -354,7 +356,7 @@ async function picturesOf(html: string, headless: HeadlessApi, engine: PiEngine)
  */
 async function lookAndFix(
 	state: BuilderState,
-	headless: HeadlessApi,
+	headless: HeadlessApi & { timeLeftMs?(): number },
 	title: string,
 	task: string,
 	viaTools: boolean,
@@ -363,7 +365,9 @@ async function lookAndFix(
 	opts: DemoBuilderOptions,
 ): Promise<void> {
 	if (state.noBrowser) return;
-	const limit = AbortSignal.timeout(LOOK_TIMEOUT_MS);
+	const time = Math.min(LOOK_TIMEOUT_MS, headless.timeLeftMs?.() ?? LOOK_TIMEOUT_MS);
+	if (time < MIN_LOOK_MS) return;
+	const limit = AbortSignal.timeout(time);
 	const signal = opts.abortSignal ? AbortSignal.any([opts.abortSignal, limit]) : limit;
 	try {
 		const engine = subagentEngine(common.role, common.engine);
@@ -408,7 +412,22 @@ function isHopeless(message: string): boolean {
 }
 
 export async function runDemoBuilder(input: DemoBuilderInput, opts: DemoBuilderOptions = {}): Promise<DemoResult> {
-	const headless = opts.headless ?? getHeadless();
+	const host = opts.headless ?? getHeadless();
+	if (!host.open) return buildDemo(input, opts, host);
+	let session: HeadlessSession;
+	try {
+		opts.onActivity?.("starting a test browser");
+		session = await host.open(opts.abortSignal);
+	} catch (err) {
+		// The sandbox can be refused, for example when its allowance is used up. Simulations don't need it.
+		console.error("[demo builder] no test browser:", err);
+		return buildDemo(input, opts, { ...host, unavailableReason: () => messageOf(err) });
+	}
+	try { return await buildDemo(input, opts, session); }
+	finally { await session.close(); }
+}
+
+async function buildDemo(input: DemoBuilderInput, opts: DemoBuilderOptions, headless: HeadlessApi & { timeLeftMs?(): number }): Promise<DemoResult> {
 	const title = input.title.trim() || "Interactive demo";
 	const brief = input.brief.trim() || title;
 	const strict = opts.requireBehaviorProbe ?? false;

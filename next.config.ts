@@ -80,6 +80,8 @@ const nextConfig: NextConfig = {
 		"/api/**/*": [
 			"lib/{document-worker.mjs,office-text.ts,office-attachment.ts,pdf-attachment-limits.ts}",
 			"src/agent/subagents/{pdf-ops,pdf-markdown,sim-check,sim-kit-check.generated}.ts",
+			// sandbox-browser.ts copies these two into the demo sandbox.
+			"src/agent/subagents/{demo-page.ts,demo-sandbox-runner.mjs}",
 			"node_modules/{quickjs-emscripten-core,@jitl/quickjs-ffi-types,@jitl/quickjs-singlefile-cjs-release-sync}/**/*",
 			"node_modules/{@xmldom/xmldom,yauzl,pend,@napi-rs/canvas}/**/*",
 			"node_modules/pdfjs-dist/{legacy,standard_fonts}/**/*",
