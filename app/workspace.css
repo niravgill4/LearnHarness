@@ -34,7 +34,7 @@ body { background:var(--frame); }
 .dark .workspace-content { box-shadow:0 0 0 1px color-mix(in srgb,var(--foreground) 7%,transparent); }
 .workspace-content .h-dvh { height:100%; }
 /* The panel paints the ground: an opaque scroller inside its rounded clip turns the corners black in Chromium. */
-.workspace-content > .home-page { background:transparent; }
+.workspace-content > .home-page.apple-canvas-bg { background:transparent; }
 .workspace-frame:has(.workspace-sidebar-slot[aria-hidden="true"]) .workspace-content { border-radius:0; box-shadow:none; }
 .apple-canvas-bg,.light .apple-canvas-bg { background:var(--background); }
 .apple-glass,.light .apple-glass { background:var(--raised); border:0; box-shadow:var(--lift-2); }
