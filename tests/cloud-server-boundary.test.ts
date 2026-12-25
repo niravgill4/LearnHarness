@@ -115,10 +115,8 @@ test("Coding questions cannot be switched on or called in cloud mode", async () 
 	cloud();
 	const { getPluginHost } = await import("../src/server/plugins.ts");
 	const host = await getPluginHost();
-	await host.setEnabled("coding-questions", true);
-	const info = host.list().find((plugin) => plugin.id === "coding-questions")!;
-	assert.equal(info.status, "error");
-	assert.match(info.error!, /not available in cloud mode/);
-	await assert.rejects(host.call("coding-questions", "run", {}), /disabled or unavailable/);
+	assert.equal(host.list().some((plugin) => plugin.id === "coding-questions"), false);
+	await assert.rejects(host.setEnabled("coding-questions", true), /cloud mode/);
+	await assert.rejects(host.call("coding-questions", "run", {}));
 	await host.dispose?.();
 });

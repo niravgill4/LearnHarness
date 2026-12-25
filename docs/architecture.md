@@ -173,7 +173,7 @@ API environment values override saved keys. Packaged subscription refresh creden
 
 ### File access and external services
 
-In cloud mode (`src/core/cloud-mode.ts`: Supabase accounts configured, or a Vercel deployment) one server is shared by many accounts, so its disk and programs are never a learner's. The path tools and the PDF-by-path job are not offered and `resolveSourcePath` and `fileAccessPolicy` refuse every path, Coding questions does not activate, and the Claude Code CLI is never located. The rest of this section describes local mode.
+In cloud mode (`src/core/cloud-mode.ts`: Supabase accounts configured, or a Vercel deployment) one server is shared by many accounts, so its disk and programs are never a learner's. The path tools and the PDF-by-path job are not offered and `resolveSourcePath` and `fileAccessPolicy` refuse every path, and the Claude Code CLI is never located. [`cloud-routes.ts`](../src/core/cloud-routes.ts) declares every API route as account-scoped, shared, worker or unavailable; `proxy.ts` refuses unavailable and undeclared ones, and a test fails when a route is missing. Drawing Pad and Rich code blocks are always on with shared, read-only settings; other plugins, imported themes, prompt overrides and the custom endpoint stay off until they have per-account storage. The rest of this section describes local mode.
 
 Read-only file tools default to the server user's home, not a selected project or app data root. Walk exclusions reduce noise; they are not access authority. Session attachments carry local paths rather than uploads.
 

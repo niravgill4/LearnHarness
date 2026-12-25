@@ -10,6 +10,8 @@ import path from "node:path";
 import { THEMES_DIR } from "../../config.ts";
 import { removeLeftoverTemps, writeFileAtomicSync } from "./atomic-write.ts";
 import type { ThemeStore } from "../core/ports.ts";
+import { cloudMode } from "../core/cloud-mode.ts";
+import { CLOUD_UNAVAILABLE } from "../core/cloud-routes.ts";
 import { isBuiltinThemeId, isThemeId, sanitizeThemeFile, type Theme, type ThemeFile } from "../core/themes.ts";
 
 function fileFor(id: string): string {
@@ -17,7 +19,7 @@ function fileFor(id: string): string {
 }
 
 function read(id: string): Theme | null {
-	if (!isThemeId(id) || isBuiltinThemeId(id)) return null;
+	if (cloudMode() || !isThemeId(id) || isBuiltinThemeId(id)) return null;
 	try {
 		const theme = sanitizeThemeFile(JSON.parse(fs.readFileSync(fileFor(id), "utf-8")));
 		return theme ? { ...theme, id, builtin: false } : null;
@@ -30,6 +32,7 @@ function read(id: string): Theme | null {
  *  unreadable or invalid files are skipped, never thrown. */
 export const themeStore: ThemeStore = {
 	listThemes(): Theme[] {
+		if (cloudMode()) return []; // one folder for the whole server
 		let names: string[];
 		try {
 			names = fs.readdirSync(THEMES_DIR);
@@ -46,6 +49,7 @@ export const themeStore: ThemeStore = {
 	readTheme: read,
 
 	writeTheme(id: string, theme: ThemeFile): void {
+		if (cloudMode()) throw new Error(CLOUD_UNAVAILABLE);
 		if (!isThemeId(id) || isBuiltinThemeId(id)) throw new Error(`Invalid custom theme id "${id}"`);
 		fs.mkdirSync(THEMES_DIR, { recursive: true });
 		const file: ThemeFile = { name: theme.name, mode: theme.mode, colors: theme.colors };
@@ -53,6 +57,7 @@ export const themeStore: ThemeStore = {
 	},
 
 	deleteTheme(id: string): void {
+		if (cloudMode()) throw new Error(CLOUD_UNAVAILABLE);
 		if (!isThemeId(id) || isBuiltinThemeId(id)) return;
 		fs.rmSync(fileFor(id), { force: true });
 		removeLeftoverTemps(fileFor(id));
