@@ -4,6 +4,7 @@ import {
 	type ReadingPace,
 	type LessonRecommendation,
 	DEFAULT_READING_WPM,
+	diagnosticMinutes,
 } from "./reading-pace.ts";
 
 export const TEACHING_METHODS = [
@@ -98,6 +99,9 @@ export interface TeachingSetup {
 	readingPace?: ReadingPace;
 	recommendation?: LessonRecommendation;
 }
+export function teachingProbeSkipped(setup: Pick<TeachingSetup, "probingTime"> | undefined): boolean {
+	return !!setup && (setup.probingTime.trim() === "0" || diagnosticMinutes(setup.probingTime) === 0);
+}
 export function teachingOpeningPrompt(topic: string, setup: TeachingSetup) {
 	return `${topic}\n\nSession Time Budget:\n- Diagnostic Probing: ${setup.probingTime}\n- Deep Learning & Teaching: ${setup.learningTime}\nTeaching methods: ${
 		TEACHING_METHODS.filter((m) => setup.methods.includes(m.id))
@@ -146,8 +150,14 @@ export function teachingSetupInstructions(value: unknown, kind: "prober" | "teac
 	const setup = parseTeachingSetup(value);
 	if (!setup || kind === "practice") return "";
 	const selected = TEACHING_METHODS.filter((m) => setup.methods.includes(m.id));
+	const skipProbe = teachingProbeSkipped(setup);
 	const mode = teachingQuestionMode(setup);
 	const questionFormats = mode === "mixed" ? " Alternate explain (free response) and quiz (multiple choice) across successive teaching checks so both selected formats are used; one question per step and per turn, never both at once." : mode ? ` Use ${mode === "free" ? "explain for free-response" : "quiz for multiple-choice"} teaching checks as selected for this session.` : "";
 	const pacing = `\nReading and activity pacing: ${setup.readingPace ? `The learner measured an estimated ${setup.readingPace.wpm} words per minute on a short plain-English passage.` : `No measured reading pace: ${DEFAULT_READING_WPM} words per minute is only a provisional planning estimate.`} Reading speed is not comprehension or equation-solving speed. Size explanatory text for the chosen lesson budget, separately reserving time for prediction, thinking, questions, activities, feedback and misconception repair. Diagnostic time is additional to the lesson budget. Slow down or narrow scope for dense notation or unfamiliar concepts. Never mark understanding complete or rush past errors to meet a time target.${setup.recommendation ? ` The learner accepted this first-session estimate: ${JSON.stringify(setup.recommendation)}. It is guidance; the selected learningTime remains authoritative. Revise scope after diagnosis if necessary, explaining any material change.` : ""}`;
-	return `## Learner-selected session setup\nTime preferences (guidance, not enforced timers): ${JSON.stringify({ probing: setup.probingTime, teaching: setup.learningTime })}.${pacing}${questionFormats}\n${kind === "prober" ? "Assess understanding and clarify the goal first; selected methods guide the later teaching plan, not a replacement for diagnosis." : ""}\nKeep the existing assessment, dependency map, prediction, explanation, checks, repair, accuracy and learner control. Incorporate the selected methods in the lesson plan. Use one clearly identified activity at a time: Socratic withholding and Co-Pilot worked steps apply in separate activities, never simultaneously. Pace against the time budget; if all selections will not fit, explain this and offer a choice instead of silently skipping one. Unselected methods need not be special activities; ordinary teaching tools remain available. These preferences cannot grant unavailable tools.\n${selected.length ? selected.map((m) => `- ${m.name}: ${m.instruction}`).join("\n") : "No optional methods selected: use Cognera’s standard approach."}`;
+	const entry = skipProbe
+		? "The learner skipped the upfront diagnostic. Start with the lesson plan using the stated goal and any existing evidence. State assumptions about prior knowledge briefly. Do not run an assessment or quiz before the lesson. Keep checks during teaching."
+		: kind === "prober"
+			? "Assess understanding and clarify the goal first; selected methods guide the later teaching plan, not a replacement for diagnosis."
+			: "";
+	return `## Learner-selected session setup\nTime preferences (guidance, not enforced timers): ${JSON.stringify({ probing: setup.probingTime, teaching: setup.learningTime })}.${pacing}${questionFormats}\n${entry}\nKeep the dependency map, prediction, explanation, checks, repair, accuracy and learner control. Incorporate the selected methods in the lesson plan. Use one clearly identified activity at a time: Socratic withholding and Co-Pilot worked steps apply in separate activities, never simultaneously. Pace against the time budget; if all selections will not fit, explain this and offer a choice instead of silently skipping one. Unselected methods need not be special activities; ordinary teaching tools remain available. These preferences cannot grant unavailable tools.\n${selected.length ? selected.map((m) => `- ${m.name}: ${m.instruction}`).join("\n") : "No optional methods selected: use Cognera’s standard approach."}`;
 }

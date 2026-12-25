@@ -20,6 +20,18 @@ export function recommendSlotsForProvider(
 	preferFreeGemini = false,
 ): Record<"strong" | "cheap" | "vision", string> {
 	if (!availableModels.length) return { strong: "", cheap: "", vision: "" };
+	if (provider === "chatgpt") {
+		const version = (id: string) => {
+			const match = /^gpt-(\d+)(?:\.(\d+))?(?=$|[-.])/i.exec(id);
+			return match ? Number(match[1]) * 1000 + Number(match[2] ?? 0) : 0;
+		};
+		const fast = (id: string) => /(?:^|-)(luna|mini|nano)(?:-|$)/i.test(id);
+		const ranked = [...availableModels].sort((a, b) => version(b.id) - version(a.id));
+		const strong = ranked.find(model => version(model.id) >= 5000 && !fast(model.id)) ?? ranked[0];
+		const cheap = ranked.find(model => fast(model.id)) ?? strong;
+		const vision = ranked.find(model => model.vision && model.id === strong?.id) ?? ranked.find(model => model.vision);
+		return { strong: strong?.id ?? "", cheap: cheap?.id ?? "", vision: vision?.id ?? "" };
+	}
 	if (provider === "google" && preferFreeGemini) {
 		for (const id of GEMINI_FREE_MODELS) {
 			const candidate = availableModels.find(model => model.id === id && model.vision);
@@ -130,6 +142,7 @@ export function SetupScreen() {
 	};
 	const providerInfo = ONBOARDING_PROVIDERS.find(p => p.id === provider) ?? fallbackProvider;
 	const models = snapshot?.models.filter(m => m.provider === provider) ?? [];
+	const recommendedChatGPT = provider === "chatgpt" ? recommendSlotsForProvider(provider, models) : null;
 	const filteredModels = models.filter(m => (activeSlot !== "vision" || m.vision) && `${m.name} ${m.id}`.toLowerCase().includes(search.toLowerCase()));
 	const selectedModel = models.find(m => m.id === slots.strong);
 	const alreadyConnected = provider === "chatgpt" ? isChatgptConnected : !!snapshot?.connected.includes(provider);
@@ -376,7 +389,7 @@ export function SetupScreen() {
 								<span>
 									<strong>
 										{model.name}
-										{(preferFreeGemini && geminiFreeModel ? model.id === geminiFreeModel.id : isModelRecommended(model, activeSlot)) && (
+										{(recommendedChatGPT ? model.id === recommendedChatGPT[activeSlot] : preferFreeGemini && geminiFreeModel ? model.id === geminiFreeModel.id : isModelRecommended(model, activeSlot)) && (
 											<span className="onboarding-model-badge">Recommended</span>
 										)}
 									</strong>

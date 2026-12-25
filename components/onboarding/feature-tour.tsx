@@ -9,8 +9,8 @@ import { useReducedMotionPreference } from "@/lib/use-reduced-motion";
 const slides = [
 	{
 		label: "Why Cognera",
-		title: "Build understanding, one step at a time.",
-		description: "Start with what you know, learn the next idea, then apply it. Cognera uses your answers to decide what to explain next and connects what you learn in a knowledge map.",
+		title: "Learn any topic with a lesson that adapts to you.",
+		description: "Choose how you study and how much time you have. Your answers shape what the tutor explains next.",
 	},
 	{
 		label: "Teach",
@@ -35,22 +35,34 @@ const slides = [
 ] as const;
 
 function LearningCycle() {
-	return <ol className="tour-cycle">
-		<li className="tour-reveal"><span className="tour-cycle-mark">1</span><div><strong>Find your starting point</strong><p>What do you already know about acceleration?</p></div></li>
-		<li className="tour-reveal"><span className="tour-cycle-mark">2</span><div><strong>Learn the next idea</strong><p>Acceleration describes how velocity changes over time.</p></div></li>
-		<li className="tour-reveal"><span className="tour-cycle-mark">3</span><div><strong>Check and adapt</strong><p>A ball turning a corner changes velocity even at the same speed.</p></div></li>
-	</ol>;
+	const [answer, setAnswer] = useState<string>();
+	return <fieldset className="tour-question tour-reveal">
+		<legend>At the peak of a throw, which part of the ball’s velocity is zero?</legend>
+		<p className="tour-result">Pick an answer to see how the tutor responds.</p>
+		{["Horizontal", "Vertical", "Both"].map(option => <button key={option} type="button" aria-pressed={answer === option} onClick={() => setAnswer(option)}>{option}</button>)}
+		{answer && <div className="tour-feedback tour-reveal" role="status">
+			<strong>{answer === "Vertical" ? "You found it" : "Separate the two directions"}</strong>
+			<p>The ball stops rising for an instant but keeps moving sideways. Gravity still acts downward. How will its vertical speed change just after the peak?</p>
+		</div>}
+	</fieldset>;
 }
 
 function TeachingPreview() {
 	const [choice, setChoice] = useState<"yes" | "no" | null>(null);
+	const [minutes, setMinutes] = useState(15);
+	const [freeResponse, setFreeResponse] = useState(false);
 	return <div className="tour-lesson">
+		<fieldset className="tour-question"><legend>Lesson time</legend>
+			{[15, 25].map(time => <button key={time} type="button" aria-pressed={minutes === time} onClick={() => setMinutes(time)}>{time} min</button>)}
+		</fieldset>
 		<div className="tour-lesson-methods tour-reveal"><span><CheckIcon /> Pictures and Diagrams</span><span><CheckIcon /> Multiple Choice Questions</span></div>
 		<div className="tour-lesson-diagram tour-reveal" aria-label="At the top of the arc, velocity points right and gravity points down" role="img">
 			<span className="tour-velocity">Velocity <ArrowRightIcon /></span>
 			<span className="tour-lesson-ball" />
 			<span className="tour-gravity">↓ Gravity</span>
 		</div>
+		<button className="tour-demo-action" type="button" aria-pressed={freeResponse} onClick={() => setFreeResponse(value => !value)}>Free Response Questions</button>
+		{freeResponse && <p className="tour-feedback tour-reveal">Explain why the ball keeps moving sideways as gravity pulls it down.</p>}
 		<fieldset className="tour-question tour-reveal">
 			<legend>At the top of its arc, is the ball still accelerating?</legend>
 			{(["yes", "no"] as const).map(answer =>
@@ -64,6 +76,7 @@ function TeachingPreview() {
 function SimulationPreview() {
 	const [angle, setAngle] = useState(35);
 	const [run, setRun] = useState(0);
+	const [sharedAngle, setSharedAngle] = useState<number>();
 	const canvas = useRef<HTMLCanvasElement>(null);
 	const reduced = useReducedMotionPreference();
 	const radians = angle * Math.PI / 180;
@@ -85,6 +98,7 @@ function SimulationPreview() {
 		const theme = getComputedStyle(surface);
 		const ink = theme.getPropertyValue("--lh-accent").trim() || "#14744a";
 		const rule = theme.getPropertyValue("--border").trim() || "#dde6de";
+		const muted = theme.getPropertyValue("--muted-foreground").trim() || "#839598";
 		const start = performance.now();
 		let frame = 0;
 		function draw(now: number) {
@@ -99,6 +113,16 @@ function SimulationPreview() {
 			}
 			ctx.beginPath();
 			ctx.moveTo(margin, floor); ctx.lineTo(width - margin, floor); ctx.stroke();
+			ctx.strokeStyle = muted;
+			ctx.setLineDash([5, 5]);
+			ctx.beginPath();
+			const baseline = Math.PI / 6;
+			for (let i = 0; i <= 40; i++) {
+				const t = (24 * Math.sin(baseline) / 9.81) * i / 40;
+				ctx.lineTo(margin + 12 * Math.cos(baseline) * t * scale, floor - (12 * Math.sin(baseline) * t - 9.81 * t * t / 2) * scale);
+			}
+			ctx.stroke();
+			ctx.setLineDash([]);
 			ctx.strokeStyle = ink;
 			ctx.lineWidth = 2.5;
 			ctx.beginPath();
@@ -121,7 +145,9 @@ function SimulationPreview() {
 			<label>Launch angle <output>{angle}°</output><input type="range" min={15} max={60} value={angle} onChange={event => setAngle(Number(event.target.value))} /></label>
 			<button className="tour-icon" type="button" aria-label="Replay trajectory" onClick={() => setRun(value => value + 1)}><PlayIcon size={17} /></button>
 		</div>
-		<p className="tour-result" aria-live="polite">Distance <strong>{distance.toFixed(1)} m</strong></p>
+		<p className="tour-result" aria-live="polite">Distance <strong>{distance.toFixed(1)} m</strong> · 30° baseline: 12.7 m</p>
+		<button className="tour-demo-action" type="button" onClick={() => setSharedAngle(angle)}>Share with tutor</button>
+		{sharedAngle !== undefined && <p className="tour-feedback tour-reveal" key={sharedAngle} role="status">You tried {sharedAngle}°. How did changing the angle affect time in the air and sideways speed?</p>}
 	</div>;
 }
 
@@ -133,9 +159,9 @@ function NotebookPreview() {
 		<div className="tour-paper" key={String(practicing)}>
 			<p className="tour-reveal">{practicing ? "A 6 N force acts on a 2 kg ball. Find its acceleration." : "Newton’s second law"}</p>
 			<p className="tour-ink tour-reveal">F = ma</p>
-			<p className="tour-ink tour-reveal">{practicing ? "a = 6 ÷ 2 = 3 m/s²" : "a = F ÷ m"}</p>
+			<p className="tour-ink tour-reveal" data-slip={reviewed}>{practicing ? "a = 2 ÷ 6 = 0.33 m/s²" : "a = F ÷ m"}</p>
 		</div>
-		<p className="tour-result" aria-live="polite">{reviewed ? "Correct. You isolated acceleration and included the right units." : practicing ? "Sample handwritten answer" : "Generate a question from this sample note."}</p>
+		<p className={reviewed ? "tour-feedback tour-reveal" : "tour-result"} aria-live="polite">{reviewed ? "First slip: you flipped force and mass. Divide both sides of F = ma by 2 kg. The acceleration is 3 m/s²." : practicing ? "Sample handwritten answer" : "Use this note to generate a practice problem."}</p>
 		{!reviewed && <button className="tour-demo-action" type="button" onClick={() => practicing ? setReviewed(true) : setPracticing(true)}><PencilIcon />{practicing ? "Review this answer" : "Practice from this note"}</button>}
 	</div>;
 }
@@ -148,6 +174,7 @@ const concepts = [
 
 function KnowledgePreview() {
 	const [selected, setSelected] = useState(1);
+	const [sourceOpen, setSourceOpen] = useState(false);
 	return <div className="tour-map">
 		<div className="tour-map-graph" role="group" aria-label="Connected concepts">
 			{concepts.map((concept, index) => <button className="tour-reveal" key={concept.title} type="button" aria-pressed={selected === index} onClick={() => setSelected(index)}>
@@ -155,6 +182,8 @@ function KnowledgePreview() {
 			</button>)}
 		</div>
 		<div className="tour-map-detail" aria-live="polite"><GitBranchIcon /><p>{concepts[selected]?.detail}</p></div>
+		<button className="tour-demo-action" type="button" aria-expanded={sourceOpen} onClick={() => setSourceOpen(value => !value)}><BookOpenIcon />{sourceOpen ? "Close source lesson" : "Open source lesson"}</button>
+		{sourceOpen && <div className="tour-feedback tour-reveal"><strong>Projectile motion</strong><p>{concepts[selected]?.detail} In this lesson, we used that idea to explain the path of a thrown ball.</p></div>}
 	</div>;
 }
 
@@ -187,9 +216,10 @@ export function FeatureTour({ slide, onSlideChange, onBack, onDone }: {
 		<div className="tour-copy" key={slide}>
 			<h2 id="tour-title" ref={heading} tabIndex={-1}>{item.title}</h2>
 			<p>{item.description}</p>
+			{slide === 0 && <p>Check what you can recall, work through what you missed, and come back to it later so it sticks.</p>}
 		</div>
 		<div className="tour-demo">
-			<div className="tour-demo-header"><span>{item.label}</span><span>{slide === 0 ? "Lesson preview" : "Interactive preview"}</span>
+			<div className="tour-demo-header"><span>{item.label}</span><span>Interactive sample</span>
 				{!reduced && Preview !== SimulationPreview && <button className="tour-icon" type="button" aria-label="Replay preview" onClick={() => setReplay(value => value + 1)}><RotateCcwIcon size={15} /></button>}
 			</div>
 			<div className="tour-demo-content" key={`${slide}-${replay}`}><Preview /></div>

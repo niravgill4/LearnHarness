@@ -25,6 +25,17 @@ afterEach(() => {
 const fail = () => { throw new Error("synthetic storage failure"); };
 
 describe("opening message storage", () => {
+	it("keeps PDF page data separate from the draft during new-session delivery and recovery", async () => {
+		const pdf = { id: "p1", name: "lecture.pdf", pdf: { total: 1, pages: { first: 1, last: 1, text: "Lecture text", images: [] } } };
+		const starter = new SessionStarter();
+		const fetchLike = (async (_url, init) => {
+			assert.doesNotMatch(String(init?.body), /Lecture text/);
+			return Response.json({ id: "c1" });
+		}) as typeof fetch;
+		assert.equal(await starter.start({ title: "Explain this" }, fetchLike, undefined, [pdf]), "/chat/c1");
+		assert.equal(stashOpeningPrompt("c1", "Explain this", true), true);
+		assert.deepEqual(readOpeningPromptEntry("c1"), { text: "Explain this", attempted: true, attachments: [pdf] });
+	});
 	it("keeps notebook images through attempted delivery and respects deliberate removal",()=>{
 		const images=[{type:'image' as const,mimeType:'image/png',data:'handwritten-bytes'}];
 		assert.equal(stashOpeningPrompt('notes','Practice my notes',false,images),true);

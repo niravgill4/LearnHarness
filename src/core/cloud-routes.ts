@@ -35,6 +35,9 @@ export const CLOUD_ROUTES: Record<string, Partial<Record<Method, CloudRouteAcces
 	"/api/claude-code": { GET: "shared" }, // always reports "not installed"
 	"/api/custom-provider": { GET: "unavailable", POST: "unavailable", PATCH: "unavailable", DELETE: "unavailable" },
 	"/api/documents/convert": { POST: "account" }, // converts the upload and keeps nothing
+	"/api/documents/office": { POST: "account" }, // stores rendered slides under the account's own folder
+	"/api/documents/powerpoint": { POST: "account" },
+	"/api/documents/upload": { POST: "account" },
 	"/api/events": { GET: "account" },
 	"/api/graph": { GET: "account" },
 	"/api/graph/costs": { GET: "unavailable" },
@@ -45,7 +48,7 @@ export const CLOUD_ROUTES: Record<string, Partial<Record<Method, CloudRouteAcces
 	"/api/graph/practice": { GET: "account" },
 	"/api/graph/render-settings": { GET: "unavailable", PUT: "unavailable" },
 	"/api/graph/sources": { GET: "unavailable", POST: "unavailable", DELETE: "unavailable" },
-	"/api/graph/status": { GET: "unavailable" },
+	"/api/graph/status": { GET: "account" },
 	"/api/internal/cloud-worker": { GET: "worker", POST: "worker" },
 	"/api/jobs": { GET: "account" },
 	"/api/keys": { GET: "account" },

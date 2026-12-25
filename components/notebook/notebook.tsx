@@ -1131,8 +1131,8 @@ export function Notebook() {
 								<span>
 									{mode === "draw"
 										? finger
-											? "Finger drawing enabled"
-											: "Pencil writes · Finger scrolls"
+											? "Finger draws · Pinch to zoom"
+											: "Pencil writes · One finger pans · Pinch to zoom"
 										: "Write freely · Drag a block’s handle to arrange your page"}
 								</span>
 								<span>

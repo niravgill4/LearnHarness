@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { Chat } from "@/components/chat";
-import { slotsConfigured } from "@/src/core";
+import { slotsConfigured, teachingProbeSkipped } from "@/src/core";
 import { compactionInFlight, getChat, isTurnRunning, readSettingsRecord, restoreChatRecord, turnFailure } from "@/src/server";
 import { createClient } from "@/lib/supabase/server";
 import { profileSettings } from "@/lib/supabase/profile-settings";
@@ -41,6 +41,7 @@ export default async function ChatPage({
 			chatId={chat.id}
 			title={chat.title}
 			kind={chat.kind ?? "teach"}
+			initialPhase={teachingProbeSkipped(chat.settings?.teachingSetup) ? "plan" : "probe"}
 			// Wave D: the record IS native agent history — the client view is
 				// derived app-side (core/view.ts projectView; GET serves the same
 				// native messages).

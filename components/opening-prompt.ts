@@ -8,9 +8,11 @@ export const OPENING_PROMPT_FAILURE =
 	"Couldn’t open the session. Your message is still here. Try sending again.";
 
 import type { ImageContent } from "@earendil-works/pi-ai";
+import type { StudyAttachment } from "@/lib/file-attachments";
 export interface OpeningPrompt {
 	text: string;
 	images?: ImageContent[];
+	attachments?: StudyAttachment[];
 	/** Written BEFORE sending. A later mount restores a draft, never reposts. */
 	attempted: boolean;
 }
@@ -22,13 +24,17 @@ export function stashOpeningPrompt(
 	text: string,
 	attempted = false,
 	images?: ImageContent[],
+	attachments?: StudyAttachment[],
 ): boolean {
 	try {
-		const retained = images ?? readOpeningPromptEntry(id)?.images;
+		const existing = readOpeningPromptEntry(id);
+		const retained = images ?? existing?.images;
+		const retainedAttachments = attachments ?? existing?.attachments;
 		const value = JSON.stringify({
 			text,
 			attempted,
 			...(retained?.length ? { images: retained } : {}),
+			...(retainedAttachments?.length ? { attachments: retainedAttachments } : {}),
 		} satisfies OpeningPrompt);
 		// Catch both the storage getter and its methods (quota/security errors).
 		const storage = globalThis.sessionStorage;
@@ -61,7 +67,8 @@ export function readOpeningPromptEntry(id: string): OpeningPrompt | undefined {
 									i && i.type === "image" && typeof i.data === "string" && typeof i.mimeType === "string",
 							)
 						: undefined;
-				return { text: entry.text, attempted: entry.attempted, ...(images?.length ? { images } : {}) };
+				const attachments = "attachments" in entry && Array.isArray(entry.attachments) ? entry.attachments as StudyAttachment[] : undefined;
+				return { text: entry.text, attempted: entry.attempted, ...(images?.length ? { images } : {}), ...(attachments?.length ? { attachments } : {}) };
 			}
 		} catch {
 			/* Old raw-text stashes have no proof that sending never began. */
