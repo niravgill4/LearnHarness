@@ -7,6 +7,7 @@ import { validateEmail } from "@/lib/validation/email";
 import { HostDialog } from "@/components/host-dialog";
 import { AlertTriangleIcon } from "lucide-react";
 import { ReadingPaceTest } from "@/components/reading-pace-test";
+import { FilesSection } from "@/components/settings/files-section";
 
 // In-memory cache across tab switches to avoid re-fetching on every section click
 let cachedUser: User | null = null;
@@ -184,6 +185,8 @@ export function AccountSection() {
 						</div>
 					</form>
 					<section className="account-reading-pace" aria-labelledby="account-reading-heading"><h3 id="account-reading-heading">Your reading pace</h3><ReadingPaceTest /></section>
+
+					<FilesSection />
 
 					<div className="flex items-center justify-between border-t border-border pt-4">
 						<div>
