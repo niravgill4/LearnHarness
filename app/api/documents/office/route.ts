@@ -1,7 +1,7 @@
 import { FormBodyLimitError, readBoundedFormData } from "@/lib/bounded-form-data";
 import { OFFICE_UPLOAD_LIMIT, officeFormat } from "@/lib/office-attachment";
 import { parseOffice } from "@/lib/isolated-parse";
-import { renderPowerPoint } from "@/lib/powerpoint-render";
+import { DeckTooLargeError, renderPowerPoint } from "@/lib/powerpoint-render";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { STUDY_PDF_BUCKET } from "@/lib/study-pdf";
 import { DAILY_REACHED, STORAGE_FULL, lockAccount, takeConverter, takeDailySlot, withinStorage } from "@/lib/upload-limits";
@@ -46,7 +46,7 @@ export async function POST(request: Request) {
 					return Response.json({ renderedId: id, text: source.text }, { headers: { "Cache-Control": "no-store" } });
 				} catch (error) {
 					console.error("PowerPoint rendering failed", error instanceof Error ? error.name : "unknown error");
-					return Response.json({ error: "Could not render all slides. Check that the PowerPoint opens without a password and try again." }, { status: 422 });
+					return Response.json({ error: error instanceof DeckTooLargeError ? error.message : "Could not render all slides. Check that the PowerPoint opens without a password and try again." }, { status: 422 });
 				} finally { await unlock?.(); release(); }
 			}
 		}

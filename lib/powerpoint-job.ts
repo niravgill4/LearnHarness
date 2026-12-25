@@ -1,6 +1,6 @@
 import { POWERPOINT_BUCKET, POWERPOINT_LIMIT, POWERPOINT_MIME } from "./office-attachment";
 import { parseOffice } from "./isolated-parse";
-import { renderPowerPoint } from "./powerpoint-render";
+import { DeckTooLargeError, renderPowerPoint } from "./powerpoint-render";
 import { STUDY_PDF_BUCKET } from "./study-pdf";
 import type { createAdminClient } from "./supabase/server";
 
@@ -112,6 +112,7 @@ export async function renderClaimedPowerPoint(admin: AdminClient, userId: string
 		if (saved.error && !duplicate(saved.error)) throw saved.error;
 		await finish(bucket, key, { renderedId: id, text });
 	} catch (error) {
+		if (error instanceof DeckTooLargeError) return finish(bucket, key, { error: error.message });
 		// Leave the original and the lease in place. The next poll can reclaim
 		// interrupted work once this invocation can no longer write a result.
 		console.error("PowerPoint background rendering failed", error instanceof Error ? error.name : "Unknown");

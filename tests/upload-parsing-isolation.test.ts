@@ -1,14 +1,19 @@
-// Documents are read outside the server process, and attached images are size
-// checked before they are decoded.
+// Documents, photos, figures and web pages are read outside the server process,
+// one at a time, each with its own memory cap.
 import assert from "node:assert/strict";
+import type { ChildProcess } from "node:child_process";
+import { subscribe } from "node:diagnostics_channel";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { deflateSync } from "node:zlib";
-import { runCapped } from "../lib/isolated-parse.ts";
+import { readPage, runAlone, runCapped, searchPdf } from "../lib/isolated-parse.ts";
+import { getExifOrientation } from "../src/agent/image-processing/exif-orientation.mjs";
+import { getHeadless } from "../src/agent/subagents/headless.ts";
 import { createPluginDocumentConverter } from "../src/server/plugin-documents.ts";
 import { createPdfReadTools } from "../src/agent/tools/pdf-read.ts";
+import { readBody } from "../src/agent/tools/safe-fetch.ts";
 import { prepareSubmissionImages } from "../src/server/submission-images.ts";
 
 /** A one-page PDF with one line of text. */
@@ -34,16 +39,16 @@ function pdf(text: string): Uint8Array<ArrayBuffer> {
 	return new Uint8Array(Buffer.from(body, "latin1"));
 }
 
-/** Resolves with the result, and whether a child process ran on the way. */
+const children: ChildProcess[] = [];
+subscribe("child_process", message => { children.push((message as { process: ChildProcess }).process); });
+test.beforeEach(() => { children.length = 0; });
+
+/** Resolves with the result, and whether the document worker ran on the way. */
 async function watchForChild<T>(work: Promise<T>): Promise<{ result: T; ranChild: boolean }> {
-	let settled = false;
-	let ranChild = false;
-	const done = work.finally(() => { settled = true; });
-	while (!settled) {
-		if (process.getActiveResourcesInfo().includes("ProcessWrap")) ranChild = true;
-		await new Promise(resolve => setImmediate(resolve));
-	}
-	return { result: await done, ranChild };
+	const result = await work;
+	const ranChild = children.some(child => child.spawnargs?.some(arg => arg.endsWith("document-worker.mjs")));
+	children.length = 0;
+	return { result, ranChild };
 }
 
 function upload(bytes: Uint8Array<ArrayBuffer>, name: string) {
@@ -82,11 +87,20 @@ const allocate = (megabytes: number) =>
 	` if (kept.length === 4) { clearInterval(timer); process.stdout.write("survived"); } }, 100);`;
 
 test("a child is stopped once its real memory passes the cap", { skip: process.platform !== "linux" }, async () => {
-	await assert.rejects(runCapped(["-e", allocate(150)], new Uint8Array(), { deadlineMs: 20_000, memoryMB: 300 }));
+	await assert.rejects(runCapped(["-e", allocate(150)], new Uint8Array(), { deadlineMs: 20_000, memoryMB: 300 }), { overMemory: true });
 });
 
 test("a child within the memory cap finishes", async () => {
 	assert.equal(await runCapped(["-e", allocate(1)], new Uint8Array(), { deadlineMs: 20_000, memoryMB: 300 }), "survived");
+});
+
+test("a child that stops working is stopped early, a busy one is not", { skip: process.platform !== "linux" }, async () => {
+	const options = { deadlineMs: 20_000, memoryMB: 300, stallMs: 1000 };
+	const started = Date.now();
+	await assert.rejects(runCapped(["-e", "setTimeout(() => {}, 15_000)"], new Uint8Array(), options), { stalled: true });
+	assert.ok(Date.now() - started < 10_000);
+	const busy = "const end = Date.now() + 2500; while (Date.now() < end); process.stdout.write('done')";
+	assert.equal(await runCapped(["-e", busy], new Uint8Array(), options), "done");
 });
 
 /** A valid all-black 1-bit PNG: tiny on the wire, width × height once decoded. */
@@ -126,7 +140,88 @@ test("an attached image too large to decode is refused before decoding", async (
 	await assert.rejects(submit(png(9000, 9000)), /too large/i);
 });
 
-test("an attached phone photo sized image is still accepted", async () => {
-	const images = await submit(png(6000, 4000));
+test("an attached phone photo sized image is prepared in a child process", async () => {
+	const { result: images, ranChild } = await watchForChild(submit(png(6000, 4000)));
 	assert.equal(images?.length, 1);
+	assert.ok(ranChild, "decoded inside the server process");
+});
+
+test("a malformed chunk size cannot trap the photo orientation reader", () => {
+	const webp = Buffer.alloc(40);
+	webp.write("RIFF", 0);
+	webp.write("WEBP", 8);
+	webp.write("JUNK", 12);
+	webp.writeUInt32LE(0xfffffff8, 16);
+	assert.equal(getExifOrientation(webp), 1);
+});
+
+const limits = { deadlineMs: 20_000, memoryMB: 300 };
+/** Prints when it started and ended. */
+const timed = "const at = Date.now(); setTimeout(() => process.stdout.write(JSON.stringify([at, Date.now()])), 150);";
+
+test("heavy work takes turns, in order", async () => {
+	const spans = (await Promise.all([1, 2, 3].map(() => runAlone(["-e", timed], new Uint8Array(), limits))))
+		.map(output => JSON.parse(output) as [number, number]);
+	for (const [i, [start]] of spans.entries())
+		if (i) assert.ok(start >= spans[i - 1]![1], "two ran at once");
+});
+
+test("a caller that gives up while waiting leaves the queue at once", async () => {
+	const first = runAlone(["-e", timed], new Uint8Array(), limits);
+	const gone = new AbortController();
+	const second = runAlone(["-e", timed], new Uint8Array(), { ...limits, signal: gone.signal });
+	const third = runAlone(["-e", timed], new Uint8Array(), limits);
+	const order: string[] = [];
+	void first.then(() => order.push("first"));
+	gone.abort();
+	await assert.rejects(second.finally(() => order.push("second")), { name: "AbortError" });
+	await third;
+	assert.deepEqual(order, ["second", "first"]);
+});
+
+test("a stored PDF is not downloaded until its turn comes", async () => {
+	let loaded = false;
+	const first = runAlone(["-e", timed], new Uint8Array(), limits).then(() => assert.equal(loaded, false));
+	const search = searchPdf(async () => { loaded = true; return pdf("Late page"); }, "Late");
+	await first;
+	assert.match(JSON.stringify(await search), /Late page/);
+});
+
+const svg = (body: string, side: number) =>
+	`<svg xmlns="http://www.w3.org/2000/svg" width="${side}" height="${side}">${body}</svg>`;
+
+test("a figure is drawn in a child process", async () => {
+	const { result, ranChild } = await watchForChild(getHeadless().renderSvg(svg('<rect width="50" height="50" fill="red"/>', 100)));
+	assert.equal(result.subarray(1, 4).toString(), "PNG");
+	assert.ok(ranChild, "drawn inside the server process");
+});
+
+test("a figure that needs too much memory is refused", { skip: process.platform !== "linux" }, async () => {
+	const layer = '<g opacity="0.9"><rect width="3000" height="3000" fill="red"/>';
+	await assert.rejects(getHeadless().renderSvg(svg(layer.repeat(80) + "</g>".repeat(80), 3000)), /figure is too large/);
+});
+
+test("a web page is read in a child process", async () => {
+	const words = "Photosynthesis turns light into chemical energy, and plants store it as sugar. ".repeat(8);
+	const html = `<html><head><title>Leaves</title></head><body><article><h1>Leaves</h1><p>${words}</p><p>${words}</p></article></body></html>`;
+	const { result, ranChild } = await watchForChild(readPage(html));
+	assert.equal(result?.title, "Leaves");
+	assert.match(result!.content, /Photosynthesis/);
+	assert.ok(ranChild, "read inside the server process");
+});
+
+test("a web page that needs too much memory is refused, and the server keeps answering", async () => {
+	let ticks = 0;
+	const timer = setInterval(() => ticks++, 20);
+	try { await assert.rejects(readPage("<li>".repeat(1_300_000)), /page is too complex/); }
+	finally { clearInterval(timer); }
+	assert.ok(ticks > 10, "the server was blocked");
+});
+
+test("a download is stopped at its size limit, whatever its headers say", async () => {
+	let sent = 0;
+	const endless = new ReadableStream({ pull(controller) { sent++; controller.enqueue(new Uint8Array(1000)); } });
+	await assert.rejects(readBody(new Response(endless), 10_000), /too large/i);
+	assert.ok(sent < 20);
+	assert.equal(new TextDecoder().decode(await readBody(new Response("short"), 10_000)), "short");
 });

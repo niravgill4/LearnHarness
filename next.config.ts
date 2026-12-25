@@ -76,12 +76,17 @@ const nextConfig: NextConfig = {
 	outputFileTracingIncludes: {
 		"/api/documents/office": ["node_modules/zod/**/*"],
 		"/api/documents/powerpoint": ["node_modules/zod/**/*"],
-		// Uploads are parsed by a child process that loads these from disk.
+		// lib/document-worker.mjs, a child process, loads these from disk.
 		"/api/**/*": [
 			"lib/{document-worker.mjs,office-text.ts,office-attachment.ts,pdf-attachment-limits.ts}",
 			"src/agent/subagents/{pdf-ops,pdf-markdown}.ts",
 			"node_modules/{@xmldom/xmldom,yauzl,pend,@napi-rs/canvas}/**/*",
 			"node_modules/pdfjs-dist/{legacy,standard_fonts}/**/*",
+			"node_modules/@resvg/resvg-js/**/*",
+			// For src/agent/tools/page-markdown.ts, with everything these import.
+			"src/agent/tools/page-markdown.ts",
+			"node_modules/{linkedom,css-select,css-what,boolbase,nth-check,domhandler,domutils,dom-serializer,domelementtype,entities,cssom,html-escaper,htmlparser2,uhyphen}/**/*",
+			"node_modules/{@mozilla/readability,turndown,@mixmark-io/domino}/**/*",
 		],
 		"*": [
 			// The standalone trace omitted this entire runtime-imported directory

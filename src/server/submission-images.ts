@@ -1,6 +1,7 @@
 import type { ImageContent } from "@earendil-works/pi-ai";
 import type { PiEngine } from "../agent/models.ts";
-import { detectSupportedImageMimeType, processImage } from "../agent/image-processing/index.ts";
+import { resizePhoto } from "../../lib/isolated-parse.ts";
+import { detectSupportedImageMimeType } from "../agent/image-processing/index.ts";
 import { checkImageDimensions } from "../agent/tools/learner-image-dimensions.ts";
 import { validatePluginSubmissionImageArray, validatePluginSubmissionImages, type PluginSubmissionImages } from "../core/plugin-submissions.ts";
 import { ChatInputError } from "../core/input-events.ts";
@@ -10,14 +11,6 @@ type ImageEngine = Pick<PiEngine, "model">;
 
 /** Phone photos fit; larger images are refused. */
 const ATTACHED_IMAGE_LIMIT = { pixels: 50_000_000, side: 16_384 };
-
-// One image is decoded at a time.
-let decoding: Promise<unknown> = Promise.resolve();
-function inTurn<T>(work: () => Promise<T>): Promise<T> {
-	const next = decoding.then(work, work);
-	decoding = next.catch(() => {});
-	return next;
-}
 
 /** Only admission policy, not a second provider/model resolver. The caller
  * supplies the actual engine it will dispatch (or the captured live model). */
@@ -60,13 +53,15 @@ export async function prepareSubmissionImages(
 	const prepared: ImageContent[] = [];
 	for (const image of captured) {
 		try {
-			const result = await inTurn(() => processImage(image.bytes, image.mimeType, { resizeOptions }));
-			if (!result.ok) throw new Error("Image processing failed");
+			const result = await resizePhoto(image.bytes, image.mimeType, resizeOptions);
+			if (!result) throw new Error("Image processing failed");
 			// Processor hints are not learner text; only normalized image bytes
 			// become accepted native content. Never substitute an omission marker.
 			prepared.push({ type: "image", data: result.data, mimeType: result.mimeType });
-		} catch {
-			throw new ChatInputError("Could not prepare the submitted image. Your input has been kept.");
+		} catch (error) {
+			throw new ChatInputError(error instanceof Error && error.message.startsWith("Document reading is busy")
+				? "Other files are being read. Try sending again in a moment. Your input has been kept."
+				: "Could not prepare the submitted image. Your input has been kept.");
 		}
 	}
 	return prepared;

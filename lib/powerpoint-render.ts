@@ -1,4 +1,3 @@
-import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
@@ -6,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { promisify } from "node:util";
 import { extract } from "tar";
+import { runAlone } from "./isolated-parse";
 
 // Keep the renderer outside the Vercel function bundle. Pin the package
 // and verify it before extraction or execution. The browser never loads it.
@@ -15,7 +14,14 @@ const RENDERER_URL = "https://registry.npmjs.org/@matbee/libreoffice-converter/-
 const RENDERER_SHA512 = "62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA==";
 const RENDERER_ARCHIVE_LIMIT = 80_000_000;
 const RENDERED_PDF_LIMIT = 50 * 1024 * 1024;
-const run = promisify(execFile);
+/** Enough for a deck with several full-size photos, with room left for the server in 2 GB. */
+const CONVERTER_MEMORY_MB = 1400;
+/** About one conversion in a hundred stops with its threads waiting for each other. */
+const CONVERTER_STALL_MS = 6000;
+/** Retrying such a deck would only fail again. */
+export class DeckTooLargeError extends Error {
+	constructor() { super("The pictures in this PowerPoint are too large to convert together. Compress them, split the deck, or export it as a PDF."); }
+}
 let installation: Promise<string> | undefined;
 
 async function installRenderer() {
@@ -104,17 +110,22 @@ export async function renderPowerPoint(bytes: Uint8Array, signal?: AbortSignal, 
 		const permissions = ["--permission", "--allow-worker",
 			...[join(renderer, "..", ".."), modules, scratch].map(path => `--allow-fs-read=${path}`),
 			`--allow-fs-write=${scratch}`];
-		await run(process.execPath, [...permissions, "--liftoff-only", "--wasm-num-compilation-tasks=1", "-e", convert, renderer, input, output], {
-			cwd: scratch, signal, timeout, killSignal: "SIGKILL", maxBuffer: 512 * 1024,
-			// Do not expose application credentials to the conversion process.
-			env: { NODE_ENV: "production", PATH: process.env.PATH, HOME: join(scratch, "profile"), TMPDIR: scratch, NODE_PATH: modules },
-		}).catch((error: { code?: string | number; signal?: string; stderr?: string }) => {
+		const run = () => runAlone([...permissions, "--liftoff-only", "--wasm-num-compilation-tasks=1", "-e", convert, renderer, input, output], new Uint8Array(), {
+			cwd: scratch, signal, deadlineMs: timeout, memoryMB: CONVERTER_MEMORY_MB, stallMs: CONVERTER_STALL_MS, patient: true,
+			env: { HOME: join(scratch, "profile"), TMPDIR: scratch, NODE_PATH: modules },
+		});
+		await run().catch(error => {
+			// A stall or a crash seldom repeats. Running out of memory or time does.
+			if (signal?.aborted || error.overMemory || (error.killed && !error.stalled)) throw error;
+			console.warn("PowerPoint renderer stopped; trying once more", { stalled: error.stalled });
+			return run();
+		}).catch((error: { code?: string | number; signal?: string; stderr?: string; overMemory?: boolean; stalled?: boolean }) => {
 			console.error("PowerPoint renderer execution failed", {
-				code: error.code, signal: error.signal, aborted: signal?.aborted, durationMs: Date.now() - started,
+				code: error.code, signal: error.signal, overMemory: error.overMemory, stalled: error.stalled, aborted: signal?.aborted, durationMs: Date.now() - started,
 				stage: error.stderr?.match(/^(initializing|converting|saved)$/gm)?.at(-1),
 				missingModule: error.stderr?.includes("MODULE_NOT_FOUND"),
 			});
-			throw new Error("Renderer execution failed.");
+			throw error.overMemory ? new DeckTooLargeError() : new Error("Renderer execution failed.");
 		});
 		const { size } = await stat(output);
 		if (!size || size > RENDERED_PDF_LIMIT) throw new Error("Rendered slides exceed the document limit.");

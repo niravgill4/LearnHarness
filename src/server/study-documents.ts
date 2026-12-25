@@ -4,6 +4,7 @@ import { createAdminClient } from "../../lib/supabase/server.ts";
 import { STUDY_PDF_BUCKET, STUDY_PDF_COUNT, STUDY_PDF_ID, STUDY_PDF_LIMIT } from "../../lib/study-pdf.ts";
 import type { LhMessage } from "../core/native-messages.ts";
 import { preparePdf, searchPdf } from "../../lib/isolated-parse.ts";
+import { readBody } from "../agent/tools/safe-fetch.ts";
 import { STORAGE_FULL, withinStorage } from "../../lib/upload-limits.ts";
 
 export function studyPdfReferences(messages: readonly LhMessage[]) {
@@ -42,20 +43,21 @@ export function studyDocumentTools(messages: readonly LhMessage[], userId: strin
 		}),
 		async execute(_call, input, parentSignal) {
 			const args = input as { id: string; query?: string; first?: number; last?: number };
-			const deadline = AbortSignal.timeout(30_000);
+			const deadline = AbortSignal.timeout(60_000);
 			const signal = parentSignal ? AbortSignal.any([deadline, parentSignal]) : deadline;
 			const name = available.get(args.id);
 			if (!name) return { content: [text("Choose a PDF attached to this lesson.")], details: {} };
 			try {
 				// Allows one file's overshoot: a finished conversion can pass the limit.
 				if (!await withinStorage(admin, userId, -STUDY_PDF_LIMIT)) return { content: [text(STORAGE_FULL)], details: {} };
-				const { data, error } = await bucket.createSignedUrl(`${userId}/${args.id}.pdf`, 60);
+				const { data, error } = await bucket.createSignedUrl(`${userId}/${args.id}.pdf`, 90);
 				if (error) return { content: [text("This PDF could not be loaded.")], details: {} };
-				const response = await fetch(data.signedUrl, { signal, cache: "no-store" });
-				if (!response.ok || Number(response.headers.get("content-length")) > STUDY_PDF_LIMIT)
-					return { content: [text("This PDF could not be loaded.")], details: {} };
-				const bytes = new Uint8Array(await response.arrayBuffer());
-				if (bytes.length > STUDY_PDF_LIMIT) return { content: [text("This PDF exceeds the size limit.")], details: {} };
+				// Up to 50 MB, so it is only downloaded once it can be read.
+				const bytes = async () => {
+					const response = await fetch(data.signedUrl, { signal, cache: "no-store" });
+					if (!response.ok) throw new Error("This PDF could not be loaded.");
+					return readBody(response, STUDY_PDF_LIMIT);
+				};
 				if (args.query?.trim()) {
 					const result = await searchPdf(bytes, args.query.trim(), signal);
 					return { content: [text(JSON.stringify({ name, ...result }))], details: {} };
