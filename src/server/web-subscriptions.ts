@@ -14,6 +14,7 @@ import type { ChatGPTStatus } from "../core/contracts/chatgpt.ts";
 import type { NativeSubscriptionSnapshot } from "../core/contracts/subscriptions.ts";
 import { configureWebSubscriptionRuntime, publishWebSubscriptionPacket, webSubscriptionsEnabled, type SubscriptionRuntimeChannel as Channel, type SubscriptionRuntimePacket as Packet } from "../agent/subscription-runtime.ts";
 import { createSupabaseChatGPTStore } from "../../lib/supabase/profile-keys.ts";
+import { cloudMode } from "../core/cloud-mode.ts";
 import { emitForAccount, getActiveUserId } from "../core/user-auth-context.ts";
 export { webSubscriptionsEnabled } from "../agent/subscription-runtime.ts";
 interface BrowserAction { target: string; origin: string; scope: string; expires: number; current(): Promise<boolean> }
@@ -39,11 +40,17 @@ async function loadSDK() {
 	return { ...sdk, ...copilot, ...xai };
 }
 
+const refuseNative = async (): Promise<never> => { throw new Error("This connection is not available to accounts on a shared server."); };
+const unavailableSubscriptions = { status: async () => [], snapshot: refuseNative, lease: refuseNative, close() {} };
+
 /** Injectable factories/stores keep all test authentication offline. */
 export function createWebSubscriptionOwner(options: {
 	directory: string;
 	chatgptStore?: ReturnType<typeof fileStore> | { read(): Promise<any>; write(data: any): Promise<void> } | any;
 	sdk?: unknown;
+	/** False for accounts: Copilot and Grok sign-ins live in `directory`, which
+	 * is the server owner's. */
+	native?: boolean;
 	onPacket?: (channel: Channel, packet: Packet) => void;
 } ) {
 	const notify = options.onPacket ?? (() => {});
@@ -60,7 +67,7 @@ export function createWebSubscriptionOwner(options: {
 		openExternal,
 		onChange: (packet?: Packet) => { if (packet) notify("lh:chatgpt", packet); },
 	});
-	const native = createSubscriptions({
+	const native = options.native === false ? unavailableSubscriptions : createSubscriptions({
 		directory: options.directory, sdk: options.sdk, loadSDK, openExternal,
 		onChange: (snapshot: NativeSubscriptionSnapshot) => notify("lh:subscriptions", { channel: "lh:subscriptions", op: "changed", snapshot }),
 	});
@@ -70,7 +77,7 @@ export function createWebSubscriptionOwner(options: {
 			const targets: string[] = [];
 			const value = await launches.run(targets, () => providerId === "chatgpt"
 				? chatGPTControl(command, chatgpt)
-				: subscriptionControl({ ...command, providerId }, native));
+				: options.native === false ? refuseNative() : subscriptionControl({ ...command, providerId }, native));
 			let browserAction: string | undefined;
 			const target = targets[0];
 			if (target) {
@@ -114,6 +121,7 @@ export function getUserWebSubscriptionOwner(userId: string, client: any) {
 	if (!owner) {
 		owner = createWebSubscriptionOwner({
 			directory: path.dirname(AUTH_FILE),
+			native: false,
 			chatgptStore: createSupabaseChatGPTStore(client, userId),
 			onPacket: (channel, packet) => emitForAccount(userId, () => publish(channel, packet)),
 		});
@@ -140,7 +148,9 @@ export function emptySubscriptionStatus(): { chatgpt: ChatGPTStatus; native: Nat
 export async function webSubscriptionRequest<T>(channel: Channel, op: string, fields: Record<string, unknown>): Promise<T> {
 	const userId = getActiveUserId();
 	const state = registry();
-	const owner = (userId && state.userOwners?.get(userId)) || webSubscriptionOwner();
+	// Never substitute the server owner's sign-ins for an account's.
+	const owner = userId || cloudMode() ? state.userOwners?.get(userId ?? "") : webSubscriptionOwner();
+	if (!owner) throw new Error("This account has no connection on this server yet.");
 	let value: unknown;
 	if (channel === "lh:chatgpt") {
 		if (op === "status") value = { status: await owner.chatgpt.status(), ...owner.chatgpt.stamp() };

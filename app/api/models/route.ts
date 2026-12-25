@@ -1,5 +1,5 @@
 import { modelCatalog, refreshConnectionCatalog, userAuthStorage } from "@/src/server";
-import { createClient } from "@/lib/supabase/server";
+import { requestAccount } from "@/lib/supabase/request-account";
 import { readProfileKeys } from "@/lib/supabase/profile-keys";
 import { profileSettings } from "@/lib/supabase/profile-settings";
 
@@ -10,28 +10,27 @@ import { profileSettings } from "@/lib/supabase/profile-settings";
  * catalog: no network, stable within a pi-ai version.
  */
 export async function GET() {
-	const supabase = await createClient();
-	if (supabase) {
-		const { data: { user } } = await supabase.auth.getUser();
-		if (user) {
-			let userKeys: Record<string, string> = {};
-			const { data: profile } = await supabase
-				.from("profiles")
-				.select("encrypted_keys, model_settings, theme_settings")
-				.eq("id", user.id)
-				.single();
-			if (profile?.encrypted_keys) {
-				userKeys = readProfileKeys(profile.encrypted_keys);
-			}
-			return userAuthStorage.run({
-				userId: user.id,
-				keys: userKeys,
-				settings: profile ? profileSettings(profile) : { version: 1 },
-			}, async () => {
-				await refreshConnectionCatalog();
-				return Response.json(modelCatalog(), { headers: { "Cache-Control": "no-store" } });
-			});
+	const account = await requestAccount();
+	if (account instanceof Response) return account;
+	const { client, user } = account;
+	if (client) {
+		let userKeys: Record<string, string> = {};
+		const { data: profile } = await client
+			.from("profiles")
+			.select("encrypted_keys, model_settings, theme_settings")
+			.eq("id", user.id)
+			.single();
+		if (profile?.encrypted_keys) {
+			userKeys = readProfileKeys(profile.encrypted_keys);
 		}
+		return userAuthStorage.run({
+			userId: user.id,
+			keys: userKeys,
+			settings: profile ? profileSettings(profile) : { version: 1 },
+		}, async () => {
+			await refreshConnectionCatalog();
+			return Response.json(modelCatalog(), { headers: { "Cache-Control": "no-store" } });
+		});
 	}
 	await refreshConnectionCatalog();
 	return Response.json(modelCatalog(), { headers: { "Cache-Control": "no-store" } });

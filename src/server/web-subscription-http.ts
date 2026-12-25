@@ -62,6 +62,7 @@ export async function subscriptionControlsResponse(request: Request): Promise<Re
 		const fields = command as Record<string, unknown>;
 		const providerId = fields.providerId;
 		if (providerId !== "chatgpt" && !NATIVE_SUBSCRIPTIONS.some((provider) => provider.providerId === providerId)) return error("Unsupported connection.", 400);
+		if (user && providerId !== "chatgpt") return error("This connection is not available on a shared server.", 403);
 		const allowed = providerId === "chatgpt" ? ["login", "cancel", "callback", "select", "disconnect", "logout", "consent"] : ["login", "cancel", "respond", "open", "retry", "disconnect", "consent"];
 		if (typeof fields.op !== "string" || !allowed.includes(fields.op)) return error("Unsupported control.", 400);
 		return Response.json(await owner.control(providerId as string, fields, subscriptionRequestOrigin(request)!), { headers: HEADERS });
@@ -85,6 +86,7 @@ export async function subscriptionBrowserResponse(request: Request): Promise<Res
 		client = null;
 	}
 	const user = client ? (await client.auth.getUser().catch(() => ({ data: { user: null } }))).data.user : null;
+	if (client && !user) return error("Sign in to manage connections.", 401);
 	const owner = user && client ? getUserWebSubscriptionOwner(user.id, client) : webSubscriptionOwner();
 	const target = await owner.takeBrowserAction(id, origin);
 	if (!target) return error("This sign-in action is no longer available.", 410);

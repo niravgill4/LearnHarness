@@ -28,7 +28,11 @@ const eventAccountStorage = (shared.__lhEventAccountStorage ??= new AsyncLocalSt
 export function emitForAccount<T>(userId: string | null | undefined, task: () => T): T {
 	return userId ? eventAccountStorage.run(userId, task) : task();
 }
-shared.__lhEventAccount = () => eventAccountStorage.getStore() ?? userAuthStorage.getStore()?.userId ?? null;
+/** The account an event being emitted now belongs to. */
+export function eventUserId(): string | null {
+	return eventAccountStorage.getStore() ?? userAuthStorage.getStore()?.userId ?? null;
+}
+shared.__lhEventAccount = eventUserId;
 
 export function getActiveUserKeys(): Record<string, string> | null {
 	return userAuthStorage.getStore()?.keys ?? null;
