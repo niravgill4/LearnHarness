@@ -153,8 +153,8 @@ export const searchPdfFile = (path: string, query: string) =>
 	parseFile<Awaited<ReturnType<typeof pdfSearch>>["hits"]>({ op: "search", path, query });
 
 /** Fits a photo to the model's limits; null when it cannot. */
-export function resizePhoto(bytes: Uint8Array, mimeType: string, resize?: object) {
-	return parse<ResizedImage | null>({ kind: "photo", mimeType, resize }, bytes, { memoryMB: PHOTO_MEMORY_MB });
+export function resizePhoto(bytes: Uint8Array, mimeType: string, resize?: object, patient = false) {
+	return parse<ResizedImage | null>({ kind: "photo", mimeType, resize }, bytes, { memoryMB: PHOTO_MEMORY_MB, patient });
 }
 
 /** Draws an SVG as a PNG. Patient: a figure is one step of a longer job. */
@@ -164,9 +164,9 @@ export async function drawSvg(svg: string, width: number) {
 }
 
 /** The readable part of a web page as Markdown, or null when there is none. */
-export function readPage(html: string) {
+export function readPage(html: string, signal?: AbortSignal) {
 	return parse<ReturnType<typeof pageMarkdown>>({ kind: "page" }, Buffer.from(html),
-		{ patient: true, tooComplex: "This page is too complex to read" });
+		{ patient: true, signal, tooComplex: "This page is too complex to read" });
 }
 
 const SIM_TOO_HEAVY = "The simulation needs too much time or memory. Use fewer objects or shorter loops.";

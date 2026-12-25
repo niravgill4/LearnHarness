@@ -2,6 +2,8 @@
  * processing, faux model streams, synthetic rasters, and fake headless I/O.
  * No real browser, provider, learner data, or ambient credentials are used. */
 import assert from "node:assert/strict";
+import type { ChildProcess } from "node:child_process";
+import { subscribe } from "node:diagnostics_channel";
 import * as fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -42,6 +44,13 @@ after(() => {
 	fs.rmSync(scratch, { recursive: true, force: true });
 });
 
+/** Child processes started to fit a picture to the model's limits. */
+const fittedOutside: ChildProcess[] = [];
+subscribe("child_process", message => {
+	const child = (message as { process: ChildProcess }).process;
+	// spawnargs is filled in just after this message.
+	queueMicrotask(() => { if (child.spawnargs?.some(arg => arg.includes('"kind":"photo"'))) fittedOutside.push(child); });
+});
 const { readTool } = await import("../src/agent/tools/read.ts");
 const { createTeacherAgent, createProberAgent, createPracticeAgent } = await import("../src/agent/teacher-agent.ts");
 const { runPdfReaderAgent } = await import("../src/agent/subagents/pdf-reader.ts");
@@ -293,6 +302,18 @@ for (const [label, resize, expected] of [
 	});
 
 	for (const forced of [false, true]) {
+		test(`visual maker ${forced ? "forced-final" : "explicit"} inspection fits the figure outside this process`, async () => {
+			const { headless } = fakeHeadless(png(4800, 120));
+			const write = fauxToolCall("write_svg", { svg: SVG }, { id: "write-1" });
+			const { engine } = scripted([
+				fauxAssistantMessage(forced ? [write] : [write, fauxToolCall("render_svg", {}, { id: "render-1" })], { stopReason: "toolUse" }),
+				fauxAssistantMessage([fauxText("Done.")]),
+				fauxAssistantMessage([fauxText("Confirmed.")]),
+			], resize);
+			fittedOutside.length = 0;
+			await runVisualMaker({ brief: "One precise synthetic figure." }, { engine, headless });
+			assert.equal(fittedOutside.length, 1);
+		});
 		test(`visual maker ${forced ? "forced-final" : "explicit render_svg"} path processes images using ${label}`, async () => {
 			const bytes = png(4800, 120);
 			const { headless, svgCalls } = fakeHeadless(bytes);

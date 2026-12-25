@@ -118,3 +118,29 @@ export async function readBody(response: Response, limit: number, tooLarge = "Re
 	}
 	return Buffer.concat(chunks, size);
 }
+
+/** Downloads held in memory at once, whoever asked for them. */
+const MAX_OPEN_DOWNLOADS = 4;
+type Downloads = { open: number; waiting: (() => void)[] };
+const downloads = ((globalThis as typeof globalThis & { __lhOpenDownloads?: Downloads }).__lhOpenDownloads ??= { open: 0, waiting: [] });
+
+/** Runs one download once fewer than the limit are open. A caller that gives up
+ * while waiting leaves the line, so nothing is fetched for it. */
+export async function withDownloadTurn<T>(signal: AbortSignal | undefined, run: () => Promise<T>): Promise<T> {
+	const gaveUp = () => new Error("Too many downloads at once. Fetch fewer pages at a time.");
+	if (signal?.aborted) throw gaveUp();
+	if (downloads.open < MAX_OPEN_DOWNLOADS) downloads.open++;
+	else await new Promise<void>((resolve, reject) => {
+		const start = () => { signal?.removeEventListener("abort", leave); resolve(); };
+		const leave = () => { downloads.waiting.splice(downloads.waiting.indexOf(start), 1); reject(gaveUp()); };
+		downloads.waiting.push(start);
+		signal?.addEventListener("abort", leave, { once: true });
+	});
+	try { return await run(); }
+	// A finished download hands its turn to the next one in line.
+	finally { const next = downloads.waiting.shift(); if (next) next(); else downloads.open--; }
+}
+
+/** A time limit that also ends when the caller gives up. */
+export const downloadSignal = (ms: number, signal?: AbortSignal) =>
+	signal ? AbortSignal.any([signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms);
