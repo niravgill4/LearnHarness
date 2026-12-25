@@ -109,6 +109,8 @@ interface BuilderState {
 	/** How many times in a row the last mistake came back. */
 	repeats: number;
 	behaviorProbe?: string;
+	/** The page's own test last returned false. The next version has to face it too. */
+	probeSaidNo?: boolean;
 	/** Free pages need a browser. Null when there is one. */
 	noBrowser: string | null;
 	attempts: number;
@@ -170,8 +172,11 @@ async function prove(state: BuilderState, headless: HeadlessApi, title: string, 
 		return settle(null, `PASSED. ${report.controls.length} controls work${report.tests.total ? `, ${report.tests.passed} of ${report.tests.total} tests are right` : ""}. Finish with your notes for the teacher.`);
 	}
 	if (state.noBrowser) return settle(state.noBrowser, `FAILED: free pages can't be checked here (${state.noBrowser}). Build it with write_sim instead.`);
+	// Leaving the test out of the next version doesn't make the page right.
+	if (!probe && state.probeSaidNo) probe = state.behaviorProbe;
 	let result = await headless.runDemo(buildDemoSrcDoc(draft.html), { ...(probe ? { probe } : {}), exercise: true });
-	if ((strict || state.refused) && (!probe || result.probeResult !== true)) result = { ...result, ok: false, pageErrors: [...result.pageErrors, probe ? PROBE_NEEDED : "This simulation requires a behavioral probe: call run_demo with a probe that changes a control and is true only when the expected result is right."] };
+	if (probe) state.probeSaidNo = result.probeResult === false;
+	if (state.probeSaidNo || ((strict || state.refused) && (!probe || result.probeResult !== true))) result = { ...result, ok: false, pageErrors: [...result.pageErrors, probe ? PROBE_NEEDED : "This simulation requires a behavioral probe: call run_demo with a probe that changes a control and is true only when the expected result is right."] };
 	if (probe) state.behaviorProbe = probe;
 	if (result.ok) state.passed = { html: draft.html };
 	return settle(result.ok ? null : [...result.consoleErrors, ...result.failedRequests, ...result.pageErrors].join("\n") || "failed", formatRunResult(result));

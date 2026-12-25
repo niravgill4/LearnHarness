@@ -684,6 +684,20 @@ describe("demo builder (fake model + fake headless)", () => {
 		assert.match(result.notes ?? "", /ReferenceError/);
 	});
 
+	for (const [name, fixes, delivered] of [["keeps failing", false, false], ["is then fixed", true, true]] as const) it(`does not pass a page whose own test says no and ${name}, even when the next version leaves the test out`, async () => {
+		const fixed = GOOD_HTML.replace("step", "tick");
+		const model = scriptedModel([
+			{ toolCalls: [{ toolCallId: "w1", toolName: "write_demo", input: { html: GOOD_HTML, probe: "rangeIsRight()" } }] },
+			{ toolCalls: [{ toolCallId: "w2", toolName: "write_demo", input: { html: fixes ? fixed : GOOD_HTML } }] },
+			{ text: "Simulation ready." },
+		]);
+		const known = { ...model, model: { ...model.model, provider: "claude-code" } };
+		const headless = { ...fakeHeadless(), runDemo: async (html: string, options?: { probe?: string }) => ({ ...CLEAN_RUN, ...(options?.probe ? { probeResult: html.includes("tick") } : {}) }) };
+		const result = await runDemoBuilder({ title: "Projectile motion", brief: "Angle changes range." }, { engine: known, headless });
+		assert.equal(result.html, delivered ? fixed : "");
+		if (!delivered) assert.match(result.notes ?? "", /^FAILED: .*probe did not return true/);
+	});
+
 	it("never delivers a free page that no browser could test", async () => {
 		const page = "```html\n" + GOOD_HTML + "\n```";
 		const model = scriptedModel([{ text: page }, { text: page }, { text: page }]);
