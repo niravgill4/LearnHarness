@@ -30,7 +30,7 @@ import {
 	ProviderKeyMissingError,
 	type EmissionStats,
 } from "@/src/core";
-import { createClient } from "@/lib/supabase/server";
+import { requestAccount } from "@/lib/supabase/request-account";
 import { readProfileKeys } from "@/lib/supabase/profile-keys";
 import { profileSettings } from "@/lib/supabase/profile-settings";
 import { loadAccountGraph } from "@/lib/supabase/account-graph";
@@ -117,14 +117,14 @@ export async function POST(request: Request) {
 	const results: ImportResult[] = [];
 	const queue = files.map((file, requestIndex) => ({ file, requestIndex, filePath: paths[requestIndex]! }));
 	
-	const supabase = await createClient();
+	const signedIn = await requestAccount();
+	if (signedIn instanceof Response) return signedIn;
+	const { client, user } = signedIn;
 	let account: UserAuthContext | undefined;
-	if (supabase) {
-		const { data: { user } } = await supabase.auth.getUser();
-		if (!user) return Response.json({ error: "Sign in to import notes." }, { status: 401 });
+	if (client) {
 		try {
 			const [profile, graph] = await Promise.all([
-				supabase.from("profiles").select("encrypted_keys, model_settings, theme_settings").eq("id", user.id).single(),
+				client.from("profiles").select("encrypted_keys, model_settings, theme_settings").eq("id", user.id).single(),
 				loadAccountGraph(user.id),
 			]);
 			if (profile.error) throw profile.error;
