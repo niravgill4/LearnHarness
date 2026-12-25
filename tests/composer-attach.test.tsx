@@ -12,7 +12,7 @@ import { afterEach, describe, it } from "node:test";
 import { parseHTML } from "linkedom";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Composer } from "../components/composer.tsx";
-import { attachmentPopupPlacement, pathsForFiles } from "../components/attach-files-button.tsx";
+import { attachmentNoticePlacement, attachmentPopupPlacement, pathsForFiles } from "../components/attach-files-button.tsx";
 import { restorePathSelection } from "../components/path-input-dom.ts";
 import { quoteFilePath } from "../src/core/file-paths.ts";
 import { InteractionLayersProvider, useInteractionLayers, type InteractionLayersController } from "../components/interaction-layers.tsx";
@@ -128,6 +128,15 @@ describe("attachment popup placement", () => {
 				assert.ok(placed.left >= 8 && placed.left + width <= 992);
 			}
 		}
+	});
+	it("puts a notice under the composer, and above it when there is no room", () => {
+		const button = { left: 500, right: 540 };
+		const viewport = { width: 1000, height: 800 };
+		assert.deepEqual(attachmentNoticePlacement(button, { left: 300, top: 300, bottom: 420 }, { width: 256, height: 60 }, viewport),
+			{ left: 300, top: 424, maxWidth: 984, maxHeight: 368 });
+		const low = { left: 300, top: 680, bottom: 780 };
+		assert.deepEqual(attachmentNoticePlacement(button, low, { width: 256, height: 60 }, viewport),
+			attachmentPopupPlacement(button, low, 256, viewport));
 	});
 	it("caps to the room above the composer instead of flipping across it", () => {
 		const placed = attachmentPopupPlacement({ left: 120, right: 160 }, { top: 70 }, 58, { width: 300, height: 800 });

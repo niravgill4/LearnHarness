@@ -44,6 +44,9 @@ body { background:var(--frame); }
 button,a,input,select,textarea,[role="textbox"] { -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
 button:disabled { cursor:not-allowed; }
 [data-lh-menu]:focus-visible,[role="dialog"][tabindex="-1"]:focus-visible { outline:none; }
+/* Find in session: the bar's own underline shows focus, not a box around the text. */
+.lh-find:focus-within { border-bottom-color:var(--lh-accent); }
+.lh-find input:focus-visible { outline:none; }
 .apple-btn-tactile { transition:transform .14s var(--ease-out),background-color .16s ease,color .16s ease,border-color .16s ease,opacity .16s ease; }
 [data-slot="button"]:active:not(:disabled) { transform:scale(.97); }
 [data-slot="button"] { font-weight:600; }

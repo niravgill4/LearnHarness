@@ -42,6 +42,15 @@ export function attachmentPopupPlacement(button: { left: number; right: number }
 	};
 }
 
+/** A message with no choices sits under the composer, aligned with it, so it
+ * reads as that field's error. With no room there it goes above, like the menu. */
+export function attachmentNoticePlacement(button: { left: number; right: number }, composer: { left: number; top: number; bottom: number }, popup: { width: number; height: number }, viewport: { width: number; height: number }) {
+	const top = composer.bottom + 4;
+	if (top + popup.height > viewport.height - 8) return attachmentPopupPlacement(button, composer, popup.width, viewport);
+	const maxWidth = Math.max(0, viewport.width - 16);
+	return { left: Math.max(8, Math.min(composer.left, viewport.width - 8 - Math.min(popup.width, maxWidth))), top, maxWidth, maxHeight: viewport.height - 8 - top };
+}
+
 const noSubscribe = () => () => {};
 /** The bridge is fixed for the window's life; the server render is always
  *  the browser case, so hydration never mismatches. */
@@ -92,7 +101,7 @@ export function AttachFilesButton({
 	const choosingFolder = useRef(false);
 	const [open, setOpen] = useState(false);
 	const [notice, setNotice] = useState("");
-	const [placement, setPlacement] = useState<ReturnType<typeof attachmentPopupPlacement> | null>(null);
+	const [placement, setPlacement] = useState<ReturnType<typeof attachmentNoticePlacement> | null>(null);
 	const positioned = placement !== null;
 
 	useLayoutEffect(() => {
@@ -102,8 +111,11 @@ export function AttachFilesButton({
 		if (!button || !popup) return;
 		const composer = button.closest<HTMLElement>("[data-attachment-composer]") ?? button;
 		const place = () => {
-			setPlacement(attachmentPopupPlacement(button.getBoundingClientRect(), composer.getBoundingClientRect(),
-				popup.getBoundingClientRect().width, { width: window.innerWidth, height: window.innerHeight }));
+			const anchor = button.getBoundingClientRect();
+			const field = composer.getBoundingClientRect();
+			const size = popup.getBoundingClientRect();
+			const viewport = { width: window.innerWidth, height: window.innerHeight };
+			setPlacement(open ? attachmentPopupPlacement(anchor, field, size.width, viewport) : attachmentNoticePlacement(anchor, field, size, viewport));
 		};
 		place();
 		const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
