@@ -698,6 +698,10 @@ function SessionsSidebar() {
 			<aside
 				className={cn("sidebar-motion workspace-sidebar-slot shrink-0 overflow-hidden duration-200", open ? "w-(--sidebar-width)" : "w-0")}
 				aria-hidden={!open}
+				onClick={(e) => {
+					// On a phone the sidebar covers the page, so picking a destination closes it.
+					if (open && window.innerWidth < SIDEBAR_AUTOCLOSE && (e.target as HTMLElement).closest('a[href], [data-testid^="session-row"]')) toggle();
+				}}
 				inert={!open}
 			>
 			<div className="workspace-sidebar flex h-full w-(--sidebar-width) flex-col">
@@ -788,6 +792,8 @@ function SessionsSidebar() {
 						<Input
 							ref={searchRef}
 							data-testid="session-search"
+							// Keeps the hint from opening on focus, where it would sit there while you type.
+							onFocus={(e) => e.preventDefault()}
 							value={query}
 							onChange={(e) => {
 								setQuery(e.target.value);
