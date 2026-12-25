@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { standardFontsDir } from "./pdf-ops";
 import { drawSvg } from "../../../lib/isolated-parse.ts";
 import { svgImageSource } from "../../../lib/svg-image-source";
+import { openSandboxBrowser } from "./sandbox-browser.ts";
 import { IsolatedPageCleanupError, runDemoOnPage, screenshotDemoOnPage as takePictures, type DemoRunResult, type RunDemoOptions } from "./demo-page.ts";
 
 export { isIsolatedPageRequestAllowed, loadIsolatedPage, runDemoOnPage } from "./demo-page.ts";
@@ -55,6 +56,15 @@ export interface HeadlessApi {
 	renderSvg(svg: string, opts?: RenderSvgOptions): Promise<Buffer>;
 	/** Render PDF pages to PNGs natively (pdfjs + Skia) for the pdf-reader. */
 	renderPdfPages(pdfPath: string, pages: number[], opts?: RenderPdfOptions): Promise<RenderedPdfPage[]>;
+	/** Where a browser has to be started first, as on the hosted site: one for one
+	 * demo build. Use it for that build's checks and close it afterwards. */
+	open?(signal?: AbortSignal): Promise<HeadlessSession>;
+}
+
+export interface HeadlessSession extends HeadlessApi {
+	/** How long the build may still take before the server stops it. */
+	timeLeftMs(): number;
+	close(): Promise<void>;
 }
 
 /** Test seam — undefined in production. */
@@ -292,6 +302,26 @@ export async function screenshotDemoOnPage(page: import("puppeteer-core").Page, 
 	return (await takePictures(page, html)).map(providerSafePng);
 }
 
+// ─── The hosted site's browser ───────────────────────────────────────────────
+
+const hosted = () => process.env.VERCEL === "1";
+
+/** A hosted build runs inside a function that is stopped after 300 s. This
+ * leaves room for starting up and saving the result. */
+const HOSTED_BUILD_MS = 250_000;
+
+async function openHosted(signal?: AbortSignal): Promise<HeadlessSession> {
+	const end = Date.now() + HOSTED_BUILD_MS;
+	const browser = await openSandboxBrowser(signal);
+	return {
+		...realHeadless,
+		runDemo: browser.runDemo,
+		screenshotDemo: async (html) => (await browser.screenshotDemo(html)).map(providerSafePng),
+		timeLeftMs: () => end - Date.now(),
+		close: browser.close,
+	};
+}
+
 // ─── SVG rasterization ───────────────────────────────────────────────────────
 
 function svgViewport(svg: string, opts: RenderSvgOptions): { width: number; height: number } {
@@ -497,15 +527,19 @@ async function renderPdfPages(
 
 export const realHeadless: HeadlessApi = {
 	available() {
+		if (hosted()) return true;
 		// The helper binary exists by construction in the packaged app; in dev
 		// it resolves via the electron package. System Chrome widens coverage.
 		return browserServiceBinary() !== null || resolveChromeExecutablePath() !== null;
 	},
 	unavailableReason() {
+		if (hosted()) return null;
 		return browserServiceBinary() === null && resolveChromeExecutablePath() === null ? NO_CHROME_MESSAGE : null;
 	},
 	runDemo,
 	screenshotDemo,
 	renderSvg,
 	renderPdfPages,
+	// A function has no browser of its own, see sandbox-browser.ts.
+	get open() { return hosted() ? openHosted : undefined; },
 };

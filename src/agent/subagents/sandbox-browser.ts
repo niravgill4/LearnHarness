@@ -16,7 +16,7 @@ import { join } from "node:path";
 import type { DemoRunResult, RunDemoOptions } from "./demo-page.ts";
 
 /** Pinned: the Chromium build has to fit the puppeteer version. */
-export const SANDBOX_PACKAGES = ["@sparticuz/chromium@158.0.1", "puppeteer-core@25.8.0"];
+export const SANDBOX_PACKAGES = ["@sparticuz/chromium@158.0.1", "puppeteer-core@25.8.0", "dejavu-fonts-ttf@2.37.3"];
 
 const DIR = "/vercel/sandbox/demo";
 /** The sandbox removes itself after this long, even if the function is killed first. */
@@ -39,7 +39,8 @@ export type CreateSandbox = (signal?: AbortSignal) => Promise<SandboxLike>;
 const createVercelSandbox: CreateSandbox = async (signal) => {
 	const { Sandbox } = await import("@vercel/sandbox");
 	return Sandbox.create({
-		runtime: "node24",
+		image: "vercel/sandbox/node:24",
+		tags: { purpose: "demo-check" },
 		resources: { vcpus: 2 },
 		timeout: SANDBOX_LIFETIME_MS,
 		persistent: false,
@@ -89,6 +90,15 @@ export async function openSandboxBrowser(signal?: AbortSignal, create: CreateSan
 		turn = next.catch(() => {});
 		return next;
 	};
+
+	// A browser that can't start must show up now, not as a fault in the first page.
+	try {
+		const first = await check<DemoRunResult>({ kind: "run", html: "<p>ready</p>", options: { settleMs: 0 } });
+		if ("failed" in first) throw new Error(`The browser could not start: ${first.failed}`);
+	} catch (error) {
+		await close();
+		throw error;
+	}
 
 	return {
 		async runDemo(html, options = {}) {
