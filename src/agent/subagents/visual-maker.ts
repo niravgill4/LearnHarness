@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { AssistantMessage, Message, Tool, ToolResultMessage, Usage } from "@earendil-works/pi-ai";
 import { normalizeContext } from "@earendil-works/pi-ai";
 import { processImage, type ProcessImageResult } from "../image-processing/index.ts";
+import { formatDimensionNote } from "../image-processing/resize.ts";
+import { resizePhoto } from "../../../lib/isolated-parse.ts";
 import { Type } from "typebox";
 import { piEngineFor, type PiEngine, type ThinkingLevel } from "../models.ts";
 import { providerEventObserver, type ProviderEventObserver } from "../provider-events.ts";
@@ -222,6 +224,13 @@ export async function runVisualMaker(input: VisualMakerInput, opts: VisualMakerO
 		if (!learnerImage) return null;
 		return annotationPlacementProblem(svg, learnerImage.width, learnerImage.height);
 	};
+	/** Fits the drawn picture to the model's limits, outside the server process like the drawing itself. */
+	const inspect = async (png: Buffer): Promise<ProcessImageResult> => {
+		const fitted = await resizePhoto(png, "image/png", engine.model.inputLimits?.images?.resize, true).catch(() => null);
+		if (!fitted) return { ok: false, message: "[Image omitted: could not be resized below the inline image size limit. Make the figure smaller.]" };
+		const note = formatDimensionNote(fitted);
+		return { ok: true, data: fitted.data, mimeType: fitted.mimeType, hints: note ? [note] : [] };
+	};
 	let currentSvg: string | null = null;
 	/** The svg shown in the most recent render (null = never rendered). */
 	let renderedSvg: string | null = null;
@@ -265,7 +274,7 @@ export async function runVisualMaker(input: VisualMakerInput, opts: VisualMakerO
 						const msg = err instanceof Error ? err.message : String(err);
 						return { svg: "", notes: `FAILED: rendering the final SVG failed — ${msg}` };
 					}
-					const image = await processImage(png, "image/png", { resizeOptions: engine.model.inputLimits?.images?.resize });
+					const image = await inspect(png);
 					opts.abortSignal?.throwIfAborted();
 					if (!image.ok) return { svg: "", notes: `FAILED: inspecting the final SVG failed — ${image.message}` };
 					opts.onActivity?.("render_svg: inspecting final render");
@@ -346,7 +355,7 @@ export async function runVisualMaker(input: VisualMakerInput, opts: VisualMakerO
 					}
 					try {
 						const png = await render(currentSvg);
-						const image = await processImage(png, "image/png", { resizeOptions: engine.model.inputLimits?.images?.resize });
+						const image = await inspect(png);
 						opts.abortSignal?.throwIfAborted();
 						if (!image.ok) throw new Error(image.message);
 						renderImage = image;

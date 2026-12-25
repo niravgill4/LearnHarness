@@ -7,7 +7,7 @@ import { serverExecute } from "../tool-execute.ts";
 import {
 	extractPdfFile as pdfExtract, pdfFileInfo as pdfInfo, probePdfFile as pdfProbe, searchPdfFile,
 } from "../../../lib/isolated-parse.ts";
-import { readBody, safeFetch } from "./safe-fetch.ts";
+import { downloadSignal, readBody, safeFetch, withDownloadTurn } from "./safe-fetch.ts";
 
 /**
  * PDF reading tools for the RESEARCHER sub-agent (owner design B,
@@ -106,7 +106,7 @@ export function createPdfReadTools(dir: string): Record<string, AgentTool<any>> 
 				"(short ≤10 pages, medium ≤40, long), and flagged (math/image-heavy) pages. " +
 				"Then read it with pdf_extract / pdf_search. Use when web_fetch reports a URL is a PDF.",
 			parameters: pdfFetchInput,
-			execute: serverExecute("web_fetch_pdf", pdfFetchInput, async ({ url }): Promise<PdfFetchSummary | string> => {
+			execute: serverExecute("web_fetch_pdf", pdfFetchInput, async ({ url }, { signal }): Promise<PdfFetchSummary | string> => {
 				try {
 					const parsed = new URL(url);
 					if (parsed.protocol !== "http:" && parsed.protocol !== "https:")
@@ -115,22 +115,25 @@ export function createPdfReadTools(dir: string): Record<string, AgentTool<any>> 
 					return `web_fetch_pdf failed: invalid URL "${url}"`;
 				}
 				try {
-					const resp = await safeFetch(url, {
-						headers: {
-							"User-Agent": USER_AGENT,
-							Accept: "application/pdf,application/octet-stream,*/*",
-						},
-						signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+					const filePath = await withDownloadTurn(signal, async () => {
+						const resp = await safeFetch(url, {
+							headers: {
+								"User-Agent": USER_AGENT,
+								Accept: "application/pdf,application/octet-stream,*/*",
+							},
+							signal: downloadSignal(FETCH_TIMEOUT_MS, signal),
+						});
+						if (!resp.ok) throw new Error(`HTTP ${resp.status} ${resp.statusText}`);
+						const contentType = resp.headers.get("content-type") ?? "";
+						if (!/application\/pdf/i.test(contentType) && !/\.pdf(\?|$)/i.test(parsedPathname(url))) {
+							throw new Error(`Not a PDF (content-type ${contentType.split(";")[0] || "unknown"})`);
+						}
+						const bytes = await readBody(resp, MAX_PDF_BYTES, "PDF too large (over 25 MB)");
+						if (bytes.length === 0) throw new Error("Empty response");
+						const saved = path.join(dir, pdfFileName(url));
+						await fs.writeFile(saved, bytes);
+						return saved;
 					});
-					if (!resp.ok) throw new Error(`HTTP ${resp.status} ${resp.statusText}`);
-					const contentType = resp.headers.get("content-type") ?? "";
-					if (!/application\/pdf/i.test(contentType) && !/\.pdf(\?|$)/i.test(parsedPathname(url))) {
-						throw new Error(`Not a PDF (content-type ${contentType.split(";")[0] || "unknown"})`);
-					}
-					const bytes = await readBody(resp, MAX_PDF_BYTES, "PDF too large (over 25 MB)");
-					if (bytes.length === 0) throw new Error("Empty response");
-					const filePath = path.join(dir, pdfFileName(url));
-					await fs.writeFile(filePath, bytes);
 					try {
 						await pdfProbe(filePath);
 					} catch {

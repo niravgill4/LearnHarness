@@ -239,8 +239,9 @@ async function readAttachmentFiles(
 	for (const file of fileList) {
 		if (isImageFile(file)) {
 			try {
-				const base64Data = await readImageAsBase64(file);
-				const mimeType = file.type || "image/png";
+				const picture = await shrinkPhoto(file);
+				const base64Data = await readImageAsBase64(picture);
+				const mimeType = picture.type || "image/png";
 				newImages.push({
 					id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 					name: file.name,
@@ -316,7 +317,38 @@ async function readAttachmentFiles(
 	return { imageCount: newImages.length, textCount, errors };
 }
 
-function readImageAsBase64(file: File): Promise<string> {
+/** Photos larger than this are made smaller before they are sent: the hosted
+ * site refuses a message over 4.5 MB. */
+const SHRINK_ABOVE_BYTES = 1024 * 1024;
+/** The longest side the tutor is shown anyway. */
+const SHRUNK_SIDE = 2000;
+
+/** A smaller JPEG copy of a large photo; anything else, or a photo this browser
+ * cannot redraw, comes back unchanged. */
+async function shrinkPhoto(file: File): Promise<Blob> {
+	if (file.size <= SHRINK_ABOVE_BYTES || !/^image\/(png|jpeg|webp)$/.test(file.type)) return file;
+	try {
+		// Turned the way the camera held it, as the browser shows it.
+		const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+		try {
+			const scale = Math.min(1, SHRUNK_SIDE / Math.max(bitmap.width, bitmap.height));
+			const canvas = document.createElement("canvas");
+			canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+			canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+			const context = canvas.getContext("2d");
+			if (!context) return file;
+			// JPEG has no see-through parts; they would turn black.
+			context.fillStyle = "#fff";
+			context.fillRect(0, 0, canvas.width, canvas.height);
+			context.imageSmoothingQuality = "high";
+			context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+			const smaller = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/jpeg", 0.85));
+			return smaller && smaller.size < file.size ? smaller : file;
+		} finally { bitmap.close(); }
+	} catch { return file; }
+}
+
+function readImageAsBase64(file: Blob): Promise<string> {
 	return new Promise((resolve, reject) => {
 		const reader = new FileReader();
 		reader.onload = () => {
