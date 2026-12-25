@@ -1,4 +1,4 @@
-import { POWERPOINT_BUCKET, POWERPOINT_LIMIT } from "./office-attachment";
+import { POWERPOINT_BUCKET, POWERPOINT_LIMIT, POWERPOINT_MIME } from "./office-attachment";
 import { parseOffice } from "./isolated-parse";
 import { renderPowerPoint } from "./powerpoint-render";
 import { STUDY_PDF_BUCKET } from "./study-pdf";
@@ -35,7 +35,8 @@ async function readResult(bucket: ReturnType<AdminClient["storage"]["from"]>, ke
 async function finish(bucket: ReturnType<AdminClient["storage"]["from"]>, key: string, result: Result) {
 	const { error } = await bucket.upload(key + ".json", JSON.stringify(result), JSON_OPTIONS);
 	if (error && !duplicate(error)) throw error;
-	const { error: cleanup } = await bucket.remove([key + ".pptx"]);
+	// Overwritten rather than removed: an empty path would let the upload address be used again.
+	const { error: cleanup } = await bucket.upload(key + ".pptx", "done", { contentType: POWERPOINT_MIME, upsert: true });
 	if (cleanup) console.warn("PowerPoint source cleanup failed", cleanup.name);
 }
 

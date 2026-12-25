@@ -4,7 +4,7 @@ import { POWERPOINT_BUCKET, POWERPOINT_LIMIT } from "@/lib/office-attachment";
 import { claimPowerPoint, finishedPowerPoint, rejectPowerPoint, renderClaimedPowerPoint } from "@/lib/powerpoint-job";
 import { STUDY_PDF_ID } from "@/lib/study-pdf";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
-import { DAILY_REACHED, STORAGE_FULL, lockAccount, takeConverter, takeDailySlot, withinStorage } from "@/lib/upload-limits";
+import { DAILY_REACHED, STORAGE_FULL, UPLOADS_PENDING, abandonPermit, lockAccount, reservePermit, takeConverter, takeDailySlot, withinStorage } from "@/lib/upload-limits";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -24,6 +24,10 @@ export async function POST(request: Request) {
 	const body = await request.json().catch(() => null);
 	if (!body || typeof body !== "object") return json({ error: "Invalid PowerPoint request." }, 400);
 	try {
+		if ("release" in body) {
+			if (typeof body.release === "string" && STUDY_PDF_ID.test(body.release)) await abandonPermit(admin, user.id, "pptx", body.release);
+			return json({});
+		}
 		if ("id" in body) {
 			if (typeof body.id !== "string" || !STUDY_PDF_ID.test(body.id))
 				return json({ error: "Invalid PowerPoint upload." }, 400);
@@ -65,11 +69,18 @@ export async function POST(request: Request) {
 
 		if (!Number.isSafeInteger(body.size) || body.size < 1 || body.size > POWERPOINT_LIMIT)
 			return json({ error: "Choose a PowerPoint up to 50 MB." }, 400);
-		if (!await withinStorage(admin, user.id, body.size)) return json({ error: STORAGE_FULL }, 413);
-		if (!await takeDailySlot(admin, user.id, "upload")) return json({ error: DAILY_REACHED }, 429);
 		const id = randomUUID();
+		const permit = await reservePermit(admin, user.id, "pptx", id, body.size);
+		if (permit.state !== "reserved") return json({ error: permit.state === "full" ? STORAGE_FULL : UPLOADS_PENDING }, 413);
+		if (!await takeDailySlot(admin, user.id, "upload")) {
+			await permit.cancel();
+			return json({ error: DAILY_REACHED }, 429);
+		}
 		const { data, error } = await admin.storage.from(POWERPOINT_BUCKET).createSignedUploadUrl(`${user.id}/${id}.pptx`);
-		if (error) throw error;
+		if (error) {
+			await permit.cancel();
+			throw error;
+		}
 		return json({ available: true, id, url: data.signedUrl });
 	} catch (error) {
 		console.error("PowerPoint upload or status unavailable", error instanceof Error ? error.name : "Unknown");

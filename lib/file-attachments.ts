@@ -33,6 +33,18 @@ export interface AttachedOffice {
 }
 export type StudyAttachment = AttachedImage | AttachedPdf | AttachedOffice;
 
+/** Sends the file to its signed address. A failure is reported so the space it
+ * was holding is free again straight away. */
+async function sendFile(url: string, file: File, type: string, failure: string, release: () => Promise<unknown>) {
+	const uploaded = await fetch(url, {
+		method: "PUT", body: file,
+		headers: { "x-upsert": "false", "Content-Type": type, "Cache-Control": "max-age=0" },
+	}).catch(() => null);
+	if (uploaded?.ok) return;
+	await release().catch(() => null);
+	throw new Error(failure);
+}
+
 async function uploadStudyPdf(file: File): Promise<AttachedPdf["pdf"]> {
 	if (file.size > STUDY_PDF_LIMIT) throw new Error("This PDF exceeds the 50 MB upload limit.");
 	const response = await fetch("/api/documents/upload", {
@@ -41,11 +53,9 @@ async function uploadStudyPdf(file: File): Promise<AttachedPdf["pdf"]> {
 	const result = await response.json();
 	if (!response.ok) throw new Error(result.error ?? "Could not start PDF upload.");
 	if (!result.available) return loadPdfAttachment(file);
-	const uploaded = await fetch(result.url, {
-		method: "PUT", body: file,
-		headers: { "x-upsert": "false", "Content-Type": "application/pdf", "Cache-Control": "max-age=0" },
-	});
-	if (!uploaded.ok) throw new Error("Could not upload this PDF. Please retry.");
+	await sendFile(result.url, file, "application/pdf", "Could not upload this PDF. Please retry.", () => fetch("/api/documents/upload", {
+		method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ release: result.id }),
+	}));
 	return { total: 0, storedId: result.id };
 }
 
@@ -58,11 +68,7 @@ async function uploadPowerPoint(file: File): Promise<AttachedPdf["pdf"] | null> 
 	const start = await response.json();
 	if (!response.ok) throw new Error(start.error ?? "Could not start PowerPoint upload.");
 	if (!start.available) return null;
-	const uploaded = await fetch(start.url, {
-		method: "PUT", body: file,
-		headers: { "x-upsert": "false", "Content-Type": POWERPOINT_MIME, "Cache-Control": "max-age=0" },
-	});
-	if (!uploaded.ok) throw new Error("Could not upload this PowerPoint. Please retry.");
+	await sendFile(start.url, file, POWERPOINT_MIME, "Could not upload this PowerPoint. Please retry.", () => send({ release: start.id }));
 
 	const timeout = AbortSignal.timeout(650_000);
 	while (!timeout.aborted) {
