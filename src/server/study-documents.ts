@@ -3,7 +3,8 @@ import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { createAdminClient } from "../../lib/supabase/server.ts";
 import { STUDY_PDF_BUCKET, STUDY_PDF_COUNT, STUDY_PDF_ID, STUDY_PDF_LIMIT } from "../../lib/study-pdf.ts";
 import type { LhMessage } from "../core/native-messages.ts";
-import { preparePdfAttachment, searchStudyPdf } from "../agent/subagents/pdf-ops.ts";
+import { preparePdf, searchPdf } from "../../lib/isolated-parse.ts";
+import { STORAGE_FULL, withinStorage } from "../../lib/upload-limits.ts";
 
 export function studyPdfReferences(messages: readonly LhMessage[]) {
 	const documents = new Map<string, string>();
@@ -46,6 +47,8 @@ export function studyDocumentTools(messages: readonly LhMessage[], userId: strin
 			const name = available.get(args.id);
 			if (!name) return { content: [text("Choose a PDF attached to this lesson.")], details: {} };
 			try {
+				// Allows one file's overshoot: a finished conversion can pass the limit.
+				if (!await withinStorage(admin, userId, -STUDY_PDF_LIMIT)) return { content: [text(STORAGE_FULL)], details: {} };
 				const { data, error } = await bucket.createSignedUrl(`${userId}/${args.id}.pdf`, 60);
 				if (error) return { content: [text("This PDF could not be loaded.")], details: {} };
 				const response = await fetch(data.signedUrl, { signal, cache: "no-store" });
@@ -54,11 +57,11 @@ export function studyDocumentTools(messages: readonly LhMessage[], userId: strin
 				const bytes = new Uint8Array(await response.arrayBuffer());
 				if (bytes.length > STUDY_PDF_LIMIT) return { content: [text("This PDF exceeds the size limit.")], details: {} };
 				if (args.query?.trim()) {
-					const result = await searchStudyPdf(bytes, args.query.trim(), signal);
+					const result = await searchPdf(bytes, args.query.trim(), signal);
 					return { content: [text(JSON.stringify({ name, ...result }))], details: {} };
 				}
 				const first = args.first ?? 1;
-				const result = await preparePdfAttachment(bytes, { first, last: args.last ?? first }, signal, vision);
+				const result = await preparePdf(bytes, { first, last: args.last ?? first }, signal, vision);
 				return {
 					content: [text(`${name}, pages ${result.first}–${result.last} of ${result.total}\n${result.text?.slice(0, 30_000) || "No extractable text."}${vision ? "" : "\nThe current model can only read extracted text."}`), ...(result.images ?? [])],
 					details: {},

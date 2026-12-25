@@ -1,7 +1,7 @@
 import { DOMParser } from "@xmldom/xmldom";
 import { fromBuffer, type Entry, type ZipFile } from "yauzl";
 import { posix } from "node:path";
-import { officeFormat } from "./office-attachment";
+import { officeFormat } from "./office-attachment.ts";
 import type { ImageContent } from "@earendil-works/pi-ai";
 
 const MAX_XML_BYTES = 12 * 1024 * 1024;

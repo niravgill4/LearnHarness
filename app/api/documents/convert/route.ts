@@ -1,4 +1,5 @@
-import { createPluginDocumentConverter, preparePdfAttachment } from "@/src/server";
+import { createPluginDocumentConverter } from "@/src/server";
+import { preparePdf } from "@/lib/isolated-parse";
 import { PDF_ATTACHMENT_MAX_BYTES } from "@/lib/pdf-attachment-limits";
 import { FormBodyLimitError, readBoundedFormData } from "@/lib/bounded-form-data";
 
@@ -21,7 +22,7 @@ export async function POST(request: Request) {
 				const range = form.has("first") || form.has("last") ? { first: Number(form.get("first")), last: Number(form.get("last")) } : null;
 				if (range && (!Number.isSafeInteger(range.first) || !Number.isSafeInteger(range.last)))
 					return Response.json({ error: "Enter whole page numbers." }, { status: 400 });
-				const result = await preparePdfAttachment(new Uint8Array(await file.arrayBuffer()), range, request.signal);
+				const result = await preparePdf(new Uint8Array(await file.arrayBuffer()), range, request.signal);
 				const response = JSON.stringify(result);
 				if (Buffer.byteLength(response) > 3 * 1024 * 1024)
 					return Response.json({ error: "These pages are too detailed to attach together. Try uploading a smaller page range." }, { status: 413 });

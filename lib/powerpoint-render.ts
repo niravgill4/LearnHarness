@@ -99,10 +99,15 @@ export async function renderPowerPoint(bytes: Uint8Array, signal?: AbortSignal, 
 		// Avoid the extra memory and CPU used by optimizing compilation in a
 		// serverless invocation. The converter only processes one document.
 		const started = Date.now();
-		await run(process.execPath, ["--liftoff-only", "--wasm-num-compilation-tasks=1", "-e", convert, renderer, input, output], {
+		const modules = join(/* turbopackIgnore: true */ process.cwd(), "node_modules");
+		// The converter only needs its own files and this deck.
+		const permissions = ["--permission", "--allow-worker",
+			...[join(renderer, "..", ".."), modules, scratch].map(path => `--allow-fs-read=${path}`),
+			`--allow-fs-write=${scratch}`];
+		await run(process.execPath, [...permissions, "--liftoff-only", "--wasm-num-compilation-tasks=1", "-e", convert, renderer, input, output], {
 			cwd: scratch, signal, timeout, killSignal: "SIGKILL", maxBuffer: 512 * 1024,
 			// Do not expose application credentials to the conversion process.
-			env: { NODE_ENV: "production", PATH: process.env.PATH, HOME: join(scratch, "profile"), TMPDIR: scratch, NODE_PATH: join(process.cwd(), "node_modules") },
+			env: { NODE_ENV: "production", PATH: process.env.PATH, HOME: join(scratch, "profile"), TMPDIR: scratch, NODE_PATH: modules },
 		}).catch((error: { code?: string | number; signal?: string; stderr?: string }) => {
 			console.error("PowerPoint renderer execution failed", {
 				code: error.code, signal: error.signal, aborted: signal?.aborted, durationMs: Date.now() - started,

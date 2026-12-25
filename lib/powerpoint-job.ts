@@ -1,5 +1,5 @@
 import { POWERPOINT_BUCKET, POWERPOINT_LIMIT } from "./office-attachment";
-import { readOfficeAttachment } from "./office-text";
+import { parseOffice } from "./isolated-parse";
 import { renderPowerPoint } from "./powerpoint-render";
 import { STUDY_PDF_BUCKET } from "./study-pdf";
 import type { createAdminClient } from "./supabase/server";
@@ -37,6 +37,14 @@ async function finish(bucket: ReturnType<AdminClient["storage"]["from"]>, key: s
 	if (error && !duplicate(error)) throw error;
 	const { error: cleanup } = await bucket.remove([key + ".pptx"]);
 	if (cleanup) console.warn("PowerPoint source cleanup failed", cleanup.name);
+}
+
+export function finishedPowerPoint(admin: AdminClient, userId: string, id: string) {
+	return readResult(admin.storage.from(POWERPOINT_BUCKET), userId + "/" + id);
+}
+
+export function rejectPowerPoint(admin: AdminClient, userId: string, id: string, error: string) {
+	return finish(admin.storage.from(POWERPOINT_BUCKET), userId + "/" + id, { error });
 }
 
 export async function claimPowerPoint(admin: AdminClient, userId: string, id: string): Promise<Claim> {
@@ -87,8 +95,10 @@ export async function renderClaimedPowerPoint(admin: AdminClient, userId: string
 		const signal = AbortSignal.timeout(275_000);
 		let text;
 		try {
-			({ text } = await readOfficeAttachment(bytes, "slides.pptx", signal, false));
+			({ text } = await parseOffice(bytes, "slides.pptx", signal, false));
 		} catch (error) {
+			// A busy server says nothing about the deck: keep it for the next poll.
+			if (error instanceof Error && error.message.startsWith("Document reading is busy")) throw error;
 			const message = error instanceof Error && /^This (?:PowerPoint|Office document|document) /.test(error.message)
 				? error.message : INVALID_DECK;
 			await finish(bucket, key, { error: message });
