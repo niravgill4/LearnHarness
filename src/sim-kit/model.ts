@@ -16,7 +16,7 @@ export interface Test { set: Record<string, Value>; after: number; expect: Recor
 export interface Drag { at: Fn; move: (c: Ctx, x: number, y: number) => void; label: string; color: string }
 export interface Spec {
 	about: string; assumptions: string; view: any; three: boolean; controls: Control[]; presets: { name: string; set: Record<string, Value> }[];
-	setup?: Fn; step?: Fn; draw?: Fn; readouts: Readout[]; graphs: Graph[]; steps: Step[]; tests: Test[]; drags: Drag[];
+	setup?: Fn; rates?: Fn; step?: Fn; draw?: Fn; readouts: Readout[]; graphs: Graph[]; steps: Step[]; tests: Test[]; drags: Drag[];
 	until?: Fn; duration?: number; dt: number; autoplay: boolean; speed: number;
 }
 
@@ -24,7 +24,7 @@ export const SERIES = ["blue", "orange", "teal", "yellow", "pink", "green", "pur
 const list = (v: any): any[] => (Array.isArray(v) ? v : v && typeof v === "object" ? Object.entries(v).map(([id, x]) => (x && typeof x === "object" && !Array.isArray(x) ? { id, ...x } : { id, bare: x })) : []);
 const words = (id: string) => { const s = String(id).replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase(); return s.charAt(0).toUpperCase() + s.slice(1); };
 /** "Range (m)" becomes a label and a unit. */
-const withUnit = (label: string, unit?: unknown): [string, string] => { const m = /^(.*\S)\s*[([]([^()[\]]{1,12})[)\]]$/.exec(label); return typeof unit === "string" ? [label, unit] : m ? [m[1]!, m[2]!] : [label, ""]; };
+const withUnit = (label: string, unit?: unknown): [string, string] => { const m = /^(.*\S)\s+[([]([^()[\]]{1,12})[)\]]$/.exec(label); return typeof unit === "string" ? [label, unit] : m ? [m[1]!, m[2]!] : [label, ""]; };
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const niceStep = (min: number, max: number) => { const raw = (max - min) / 100; const base = 10 ** Math.floor(Math.log10(raw)); return Number((base * [1, 2, 5, 10].find((m) => base * m >= raw * 0.999)!).toPrecision(6)); };
 const fnOr = (name: string, v: unknown): Fn | undefined => { if (v === undefined || v === null) return undefined; if (typeof v !== "function") throw new Error(`${name} must be a function, for example ${name}(c) { ... }`); return v as Fn; };
@@ -52,12 +52,14 @@ function control(raw: any): Control {
 	return { ...base, type: "range", min, max, step: finite(step) && step > 0 && step <= max - min ? step : niceStep(min, max), value };
 }
 
-const KNOWN = new Set(["title", "about", "description", "assumptions", "view", "controls", "parameters", "params", "presets", "setup", "init", "step", "update", "draw", "render", "readouts", "outputs", "graphs", "graph", "charts", "steps", "guide", "tests", "checks", "drag", "drags", "until", "duration", "dt", "autoplay", "speed", "notes"]);
+/** Some authors paste the whole brief here. Keep the first sentences that fit. */
+const brief = (text: string) => { let out = ""; for (const part of text.match(/[^.!?]+(?:[.!?]+(?=\s|$)|[.!?](?=\S)|$)/g) ?? []) { if (out && (out + part).length > 160) break; out += part; } return out.trim(); };
+const KNOWN = new Set(["title", "about", "description", "assumptions", "view", "controls", "parameters", "params", "presets", "setup", "init", "rates", "step", "update", "draw", "render", "readouts", "outputs", "graphs", "graph", "charts", "steps", "guide", "tests", "checks", "drag", "drags", "until", "duration", "dt", "autoplay", "speed", "notes"]);
 
 export function readSpec(raw: any): Spec {
 	if (!raw || typeof raw !== "object") throw new Error("sim() needs one object: sim({ controls: {...}, draw(c) {...} })");
 	const unknown = Object.keys(raw).filter((k) => !KNOWN.has(k));
-	if (unknown.length) throw new Error(`Unknown field ${unknown.map((k) => `"${k}"`).join(", ")} in sim({...}). Allowed: about, assumptions, view, controls, presets, setup, step, draw, readouts, graphs, steps, drag, until, duration, dt, speed, autoplay, tests. Put shared constants and helper functions above the sim() call.`);
+	if (unknown.length) throw new Error(`Unknown field ${unknown.map((k) => `"${k}"`).join(", ")} in sim({...}). Allowed: about, assumptions, view, controls, presets, setup, rates, step, draw, readouts, graphs, steps, drag, until, duration, dt, speed, autoplay, tests. Put shared constants and helper functions above the sim() call.`);
 	const controls = list(raw.controls ?? raw.parameters ?? raw.params).map(control);
 	const ids = new Set(controls.map((c) => c.id));
 	const settings = (where: string, set: any): Record<string, Value> => {
@@ -101,9 +103,9 @@ export function readSpec(raw: any): Spec {
 	if (!draw && !graphs.length) throw new Error("sim({...}) needs a draw(c) function");
 	const view = raw.view ?? {};
 	return {
-		about: String(raw.about ?? raw.description ?? ""), assumptions: String(raw.assumptions ?? raw.notes ?? ""), view, three: typeof view === "object" && !!view.z,
+		about: brief(String(raw.about ?? raw.description ?? "")), assumptions: String(raw.assumptions ?? raw.notes ?? ""), view, three: typeof view === "object" && !!view.z,
 		controls, presets: list(raw.presets).filter((x) => x.bare === undefined).map((x, i) => ({ name: String(x.name ?? x.label ?? x.id), set: settings(`Preset ${i + 1}`, x.set ?? Object.fromEntries(Object.entries(x).filter(([k]) => !["id", "name", "label"].includes(k)))) })),
-		setup: fnOr("setup", raw.setup ?? raw.init), step: fnOr("step", raw.step ?? raw.update), draw, readouts, graphs, steps, tests, drags,
+		setup: fnOr("setup", raw.setup ?? raw.init), rates: fnOr("rates", raw.rates), step: fnOr("step", raw.step ?? raw.update), draw, readouts, graphs, steps, tests, drags,
 		until: fnOr("until", raw.until), duration: finite(raw.duration) && raw.duration > 0 ? raw.duration : undefined,
 		dt: finite(raw.dt) && raw.dt > 0 ? Math.min(raw.dt, 0.1) : 1 / 120, autoplay: raw.autoplay !== false, speed: finite(raw.speed) && raw.speed > 0 ? raw.speed : 1,
 	};
@@ -184,10 +186,18 @@ export class Sim {
 	/** Advance by one fixed step. */
 	tick(): void {
 		if (this.done) return;
+		if (this.spec.rates) this.call("rates", () => this.integrate());
 		if (this.spec.step) { const r = this.call("step", () => this.spec.step!(this.ctx)); if (r && typeof r === "object") this.s = r; else if (r === false) this.done = true; }
 		this.t += this.spec.dt;
 		if (this.spec.duration !== undefined && this.t >= this.spec.duration - 1e-9) this.done = true;
 		if (this.spec.until && this.call("until", () => this.spec.until!(this.ctx))) this.done = true;
+	}
+	/** Fourth-order Runge-Kutta: the author states the law, the engine does the arithmetic. */
+	private integrate(): void {
+		const s = this.s, h = this.spec.dt, t = this.t; const add = (a: any, b: any, k: number): any => Array.isArray(a) ? a.map((v, i) => add(v, b[i], k)) : a + b * k;
+		const slope = () => { const r = this.spec.rates!(this.ctx); if (!r || typeof r !== "object") throw new Error("rates(c) must return an object with the rate of change of each value, for example { x: c.s.v, v: -9.81 }"); for (const [k, v] of Object.entries(r)) { if (!(k in s)) throw new Error(`rates(c) returned "${k}", but setup(c) did not return a starting value for it. State: ${Object.keys(s).join(", ") || "empty"}`); if (!(Array.isArray(v) ? v.flat(3) : [v]).every(finite)) throw new Error(`the rate of "${k}" is ${JSON.stringify(v)}, not a finite number`); } return r; };
+		const first = slope(); const keys = Object.keys(first); const from = Object.fromEntries(keys.map((k) => [k, s[k]])); const at = (r: any, k: number) => { this.t = t + k; for (const key of keys) s[key] = add(from[key], r[key], k); return slope(); };
+		try { const b = at(first, h / 2), c = at(b, h / 2), d = at(c, h); for (const key of keys) s[key] = add(add(add(add(from[key], first[key], h / 6), b[key], h / 3), c[key], h / 3), d[key], h / 6); } finally { this.t = t; }
 	}
 	press(c: Control): void { this.call(`controls.${c.id}`, () => c.press!(this.ctx)); }
 	drag(d: Drag, x: number, y: number): void { this.call(`drag "${d.label}"`, () => d.move(this.ctx, x, y)); }
@@ -228,7 +238,7 @@ export class Sim {
 		const pad = (r: Vec): Vec => { if (!Number.isFinite(r[0]!) || !Number.isFinite(r[1]!)) return [-10, 10]; const m = Math.max((r[1]! - r[0]!) * 0.1, 0.5); return [r[0]! - m, r[1]! + m]; };
 		return { x: pad(b.x), y: pad(b.y) };
 	}
-	get animated(): boolean { return !!this.spec.step || this.readsTime || this.spec.graphs.some((g) => !g.curve); }
+	get animated(): boolean { return !!this.spec.step || !!this.spec.rates || this.readsTime || this.spec.graphs.some((g) => !g.curve); }
 	settings(): Record<string, Value> { return Object.fromEntries(this.spec.controls.filter((c) => c.type !== "button").map((c) => [c.unit ? `${c.label} (${c.unit})` : c.label, this.p[c.id]])); }
 }
 

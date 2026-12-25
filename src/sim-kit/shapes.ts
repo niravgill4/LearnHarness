@@ -15,7 +15,7 @@ export interface Style {
 	size?: number;
 }
 export type Shape =
-	| { kind: "path"; pts: Vec[]; closed: boolean; stroke?: string; fill?: string; width: number; dash: boolean; arrow: boolean; opacity: number; shade?: number }
+	| { kind: "path"; pts: Vec[]; closed: boolean; stroke?: string; fill?: string; width: number; dash: boolean; arrow: boolean; opacity: number; shade?: number; free?: boolean }
 	| { kind: "disc"; at: Vec; r: number; px: boolean; stroke?: string; fill?: string; width: number; ball: boolean; opacity: number }
 	| { kind: "text"; at: Vec; text: string; size: number; color: string; align: "left" | "center" | "right"; dy: number; dx: number };
 
@@ -103,7 +103,7 @@ export function createPen(shapes: Shape[], range: () => { x: Vec; y: Vec }, trai
 		curve(f: unknown, o?: unknown) {
 			if (typeof f !== "function") throw new Error(`curve(): the first argument must be a function like x => Math.sin(x), got ${show(f)}`);
 			const s = styleOf(o) as Style & { from?: number; to?: number; under?: boolean }; const { x, y } = range(); const from = s.from ?? x[0]!, to = s.to ?? x[1]!; const n = 240;
-			let run: Vec[] = []; const flush = () => { if (run.length > 1) { if (s.under) path("curve", [[run[0]![0]!, 0], ...run, [run.at(-1)![0]!, 0]], { color: s.color, opacity: 0.18 * (s.opacity ?? 1) }, true, true); path("curve", run, { ...s, fill: false }, false, false); } run = []; };
+			let run: Vec[] = []; const flush = () => { if (run.length > 1) { if (s.under) path("curve", [[run[0]![0]!, 0], ...run, [run.at(-1)![0]!, 0]], { color: s.color, opacity: 0.18 * (s.opacity ?? 1) }, true, true); path("curve", run, { ...s, fill: false }, false, false); for (const q of [shapes.at(-1), s.under ? shapes.at(-2) : undefined]) if (q?.kind === "path") q.free = true; } run = []; };
 			const limit = (y[1]! - y[0]!) * 20; let last: Vec | undefined; let defined = 0;
 			for (let i = 0; i <= n; i++) { const X = from + (to - from) * i / n; const Y = f(X); if (isNum(Y) && Number.isFinite(Y)) { defined++; if (Math.abs(Y) < Math.abs(y[1]!) + Math.abs(y[0]!) + limit) { run.push([X, Y]); last = [X, Y]; } else flush(); } else flush(); }
 			flush(); if (!defined) throw new Error("curve(): the function returned no finite number anywhere between " + from + " and " + to);

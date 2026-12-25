@@ -152,7 +152,7 @@ export function mount(raw: unknown): void {
 			g2.fillStyle = hex("muted"); g2.textAlign = "center"; for (const [n, p] of [[spec.view.xLabel ?? "x", [shown.x[1]!, shown.y[0]!, z0]], [spec.view.yLabel ?? "y", [shown.x[0]!, shown.y[1]!, z0]], [spec.view.zLabel ?? "z", [shown.x[0]!, shown.y[0]!, shown.z![1]!]]] as [string, Vec][]) { const a = map(p); g2.fillText(n, a[0], a[1] - 6); } const a = map([shown.x[0]!, shown.y[0]!, z0]), b = map([shown.x[0]!, shown.y[0]!, shown.z![1]!]); g2.strokeStyle = hex("gray"); g2.beginPath(); g2.moveTo(a[0], a[1]); g2.lineTo(b[0], b[1]); g2.stroke(); return; }
 		const [x0, y0] = unmap(26, H - 26), [x1, y1] = unmap(W, 0); const grid = spec.view?.grid !== false; g2.fillStyle = hex("muted"); g2.strokeStyle = hex("faint"); g2.beginPath();
 		g2.textAlign = "center"; g2.textBaseline = "top"; const xl = spec.view?.xLabel, yl = spec.view?.yLabel; const xw = xl ? g2.measureText(xl).width + 14 : 0; const yw = yl ? 18 : 0;
-		for (const x of ticks(x0, x1, W / 80)) { const [a] = map([x, 0]); if (grid) { g2.moveTo(a, 0); g2.lineTo(a, H - 26); } if (a > 34 && a < W - 8 - xw) g2.fillText(tickText(x), a, H - 18); }
+		for (const x of ticks(x0, x1, W / 58)) { const [a] = map([x, 0]); if (grid) { g2.moveTo(a, 0); g2.lineTo(a, H - 26); } if (a > 34 && a < W - 8 - xw) g2.fillText(tickText(x), a, H - 18); }
 		g2.textBaseline = "middle"; g2.textAlign = "left"; const ys = ticks(y0, y1, H / 46); for (const y of ys) { const b = map([0, y])[1]; if (grid) { g2.moveTo(26, b); g2.lineTo(W, b); } } g2.stroke();
 		g2.strokeStyle = hex("gray"); g2.beginPath(); if (y0 < 0 && y1 > 0) { const b = map([0, 0])[1]; g2.moveTo(26, b); g2.lineTo(W, b); } if (x0 < 0 && x1 > 0) { const a = map([0, 0])[0]; g2.moveTo(a, 0); g2.lineTo(a, H - 26); } g2.globalAlpha = 0.55; g2.stroke(); g2.globalAlpha = 1;
 		for (const y of ys) { const b = map([0, y])[1]; if (b > 10 + yw && b < H - 30) { const s = tickText(y); g2.strokeStyle = hex("paper"); g2.lineWidth = 4; g2.strokeText(s, 2, b); g2.fillText(s, 2, b); } }
@@ -185,7 +185,7 @@ export function mount(raw: unknown): void {
 		}
 	};
 	let grabbed: Drag | null = null, focusHandle = 0;
-	const paintHandles = () => { spec.drags.forEach((d, i) => { const [x, y] = map(sim.handle(d)); const active = grabbed === d || (document.activeElement === canvas && focusHandle === i); g2.beginPath(); g2.arc(x, y, active ? 17 : 14, 0, 7); g2.strokeStyle = hex(d.color); g2.globalAlpha = 0.28; g2.lineWidth = active ? 8 : 5; g2.stroke(); g2.globalAlpha = 1; g2.beginPath(); g2.arc(x, y, 7, 0, 7); g2.fillStyle = hex(d.color); g2.fill(); g2.lineWidth = 2; g2.strokeStyle = hex("paper"); g2.stroke(); }); };
+	const paintHandles = (shapes: Shape[]) => { spec.drags.forEach((d, i) => { const [x, y] = map(sim.handle(d)); const active = grabbed === d || (document.activeElement === canvas && focusHandle === i); g2.beginPath(); g2.arc(x, y, active ? 21 : 18, 0, 7); g2.strokeStyle = hex(d.color); g2.globalAlpha = 0.28; g2.lineWidth = active ? 8 : 5; g2.stroke(); g2.globalAlpha = 1; if (shapes.some((q) => { if (q.kind !== "disc") return false; const at = map(q.at); return Math.hypot(at[0] - x, at[1] - y) < 4; })) return; g2.beginPath(); g2.arc(x, y, 7, 0, 7); g2.fillStyle = hex(d.color); g2.fill(); g2.lineWidth = 2; g2.strokeStyle = hex("paper"); g2.stroke(); }); };
 	const paintGraph = (item: (typeof graphs)[number]) => {
 		const { g, c, ctx: x } = item; const w = c.clientWidth || 300, ht = 170, L = 44, B = 34, T = 8, R = 10; fitCanvas(c, x, w, ht); item.key.querySelectorAll("i").forEach((i) => { i.style.background = hex(i.dataset.color); });
 		let xr: Vec; let data: Vec[][];
@@ -193,7 +193,7 @@ export function mount(raw: unknown): void {
 		else { const end = spec.duration ?? (spec.until ? Math.max(1, Math.ceil(sim.t * 1.05)) : Math.max(g.seconds, sim.t)); xr = [spec.duration ? 0 : Math.max(0, end - g.seconds), end]; const k = spec.graphs.indexOf(g); const past = rows.filter((r) => r.t <= sim.t + 1e-9 && r.t >= xr[0]!); data = g.series.map((_, i) => past.map((r) => [r.t, r.v[k]![i]!])); }
 		let yr = sim.resolve(g.y, "graph y"); if (!yr) { let lo = Infinity, hi = -Infinity; for (const s of data) for (const p of s) if (Number.isFinite(p[1])) { lo = Math.min(lo, p[1]!); hi = Math.max(hi, p[1]!); } if (lo > hi) { lo = 0; hi = 1; } if (lo > 0 && lo < hi * 0.5) lo = 0; const m = (hi - lo) * 0.08 || Math.abs(hi) * 0.1 || 1; yr = [lo === 0 ? 0 : lo - m, hi + m]; }
 		const X = (v: number) => L + (v - xr[0]!) / (xr[1]! - xr[0]!) * (w - L - R), Y = (v: number) => T + (yr[1]! - v) / (yr[1]! - yr[0]!) * (ht - T - B);
-		x.font = `12px ${FONT}`; x.fillStyle = hex("muted"); x.strokeStyle = hex("faint"); x.lineWidth = 1; x.beginPath(); x.textAlign = "right"; x.textBaseline = "middle"; for (const v of ticks(yr[0]!, yr[1]!, 4)) { x.moveTo(L, Y(v)); x.lineTo(w - R, Y(v)); x.fillText(tickText(v), L - 6, Y(v)); } x.stroke();
+		x.font = `12px ${FONT}`; x.fillStyle = hex("muted"); x.strokeStyle = hex("faint"); x.lineWidth = 1; x.beginPath(); x.textAlign = "right"; x.textBaseline = "middle"; for (const v of ticks(yr[0]!, yr[1]!, 6)) { x.moveTo(L, Y(v)); x.lineTo(w - R, Y(v)); x.fillText(tickText(v), L - 6, Y(v)); } x.stroke();
 		x.textAlign = "center"; x.textBaseline = "top"; for (const v of ticks(xr[0]!, xr[1]!, w / 70)) x.fillText(tickText(v), X(v), ht - B + 5); x.fillText(g.xLabel, (L + w) / 2, ht - 14);
 		x.save(); x.beginPath(); x.rect(L, T - 2, w - L - R + 2, ht - T - B + 4); x.clip(); x.lineWidth = 2; x.lineJoin = "round";
 		data.forEach((s, i) => { x.strokeStyle = hex(g.series[i]!.color); x.beginPath(); let pen = false; for (const p of s) { if (!Number.isFinite(p[1])) { pen = false; continue; } if (pen) x.lineTo(X(p[0]!), Y(p[1]!)); else x.moveTo(X(p[0]!), Y(p[1]!)); pen = true; } x.stroke(); });
@@ -202,8 +202,8 @@ export function mount(raw: unknown): void {
 		if (item.hover !== null && data[0]!.length) { const v = xr[0]! + (item.hover - L) / (w - L - R) * (xr[1]! - xr[0]!); if (v >= xr[0]! && v <= xr[1]!) { const near = data.map((s) => s.reduce((a, b) => Math.abs(b[0]! - v) < Math.abs(a[0]! - v) ? b : a)); const px = X(near[0]![0]!); x.strokeStyle = hex("gray"); x.lineWidth = 1; x.beginPath(); x.moveTo(px, T); x.lineTo(px, ht - B); x.stroke(); const lines = near.map((p, i) => `${g.series.length > 1 ? `${g.series[i]!.name}: ` : ""}${format(p[1])}`); x.font = `550 12px ${FONT}`; const bw = Math.max(...lines.map((s) => x.measureText(s).width)) + 16; const bx = Math.min(w - bw - 2, Math.max(L, px + 8)); x.fillStyle = hex("paper"); x.strokeStyle = hex("faint"); x.beginPath(); x.roundRect(bx, T, bw, lines.length * 16 + 10, 8); x.fill(); x.stroke(); x.fillStyle = hex("ink"); x.textAlign = "left"; x.textBaseline = "top"; lines.forEach((s, i) => x.fillText(s, bx + 8, T + 6 + i * 16)); } }
 	};
 	const paint = () => {
-		guard(() => { if (spec.draw) { camera(); fitCanvas(canvas, g2, W, H); backdrop(); paintShapes(sim.frame()); paintHandles(); } for (const x of graphs) paintGraph(x); });
-		spec.readouts.forEach((r, i) => guard(() => { const v = sim.value(r); const text = format(v, r.digits); if (values[i]!.dataset.v !== text) { values[i]!.dataset.v = text; values[i]!.replaceChildren(text, h("small", {}, suffix(r.unit))); } }));
+		guard(() => { if (spec.draw) { camera(); fitCanvas(canvas, g2, W, H); backdrop(); const shapes = sim.frame(); paintShapes(shapes); paintHandles(shapes); } for (const x of graphs) paintGraph(x); });
+		spec.readouts.forEach((r, i) => guard(() => { const v = sim.value(r); const text = format(v, r.digits); if (values[i]!.dataset.v !== text) { values[i]!.dataset.v = text; values[i]!.replaceChildren(text, /^[°%]/.test(r.unit) ? r.unit : h("small", {}, suffix(r.unit))); } }));
 		clock.textContent = `${sim.t.toFixed(1)} s`; const total = spec.duration && scrub === null && !sim.done ? Math.max(snaps.length - 1, Math.round(spec.duration * 30)) : snaps.length - 1; slider.max = String(Math.max(total, 1)); slider.value = String(scrub ?? snaps.length - 1); slider.disabled = !keep; slider.style.setProperty("--at", `${Number(slider.value) / Number(slider.max) * 100}%`); slider.setAttribute("aria-valuetext", `${sim.t.toFixed(1)} seconds`);
 	};
 	// ── telling the learner's host page ─────────────────────────────────────
@@ -238,8 +238,11 @@ export function mount(raw: unknown): void {
 }
 void SERIES;
 
-let used = false;
+let used = false, widened: Record<string, unknown> | null = null;
+/** Set by the builder when its checks found that the author's view was too small. */
+(window as any).simView = (view: Record<string, unknown>) => { widened = view; };
 (window as any).sim = (raw: unknown) => {
 	if (used) throw new Error("Call sim({...}) only once"); used = true;
+	if (widened && raw && typeof raw === "object") raw = { ...raw, view: { ...(raw as any).view, ...widened } };
 	const start = () => mount(raw); if (document.readyState === "loading" && !document.body) addEventListener("DOMContentLoaded", start); else start();
 };

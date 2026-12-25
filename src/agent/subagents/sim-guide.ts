@@ -14,10 +14,8 @@ export const SIM_EXAMPLE_MOTION = `sim({
     const a = c.p.angle * Math.PI / 180;
     return { x: 0, y: 0, vx: c.p.speed * Math.cos(a), vy: c.p.speed * Math.sin(a) };
   },
-  step(c) {
-    c.s.vy -= 9.81 * c.dt;
-    c.s.x += c.s.vx * c.dt;
-    c.s.y += c.s.vy * c.dt;
+  rates(c) {
+    return { x: c.s.vx, y: c.s.vy, vy: -9.81 };
   },
   until: (c) => c.t > 0 && c.s.y <= 0,
   draw(c) {
@@ -74,7 +72,17 @@ Fields of sim({...}), all optional except draw:
                { name: { label, press(c) { c.s.x = 0 } } }  a button
   presets      { "Name": { control: value } }
   setup(c)     returns the starting state. If it reads a control, changing that control restarts the run.
-  step(c)      moves c.s forward by c.dt. Leave it out when everything follows from c.t and the controls.
+  rates(c)     returns how fast each state value changes per second: the law, not the solution. The engine
+               adds it up accurately. Use this for everything that moves by a law:
+                 falling           { y: c.s.v, v: -g }
+                 with air drag     { y: c.s.v, v: -g - (k / m) * c.s.v * Math.abs(c.s.v) }
+                 mass on a spring  { x: c.s.v, v: -(k / m) * c.s.x - (b / m) * c.s.v }
+                 pendulum          { angle: c.s.w, w: -(g / L) * Math.sin(c.s.angle) }   bob at [L*sin(angle), -L*cos(angle)]
+                 orbit             { x: c.s.vx, y: c.s.vy, vx: -GM * c.s.x / r**3, vy: -GM * c.s.y / r**3 }
+                 decay, cooling    { n: -k * c.s.n }                growth to a limit  { n: r * c.s.n * (1 - c.s.n / K) }
+                 epidemic          { S: -b*S*I, I: b*S*I - k*I, R: k*I }
+  step(c)      for events and counting: bounces, collisions, random choices. Changes c.s directly, uses c.dt.
+               Leave both out when everything follows from c.t and the controls.
   until(c)     return true to end the run. duration: seconds, does the same.
   draw(c)      draws one frame with the shapes below
   readouts     { "Label (unit)": (c) => number }  live values

@@ -112,7 +112,7 @@ async function prove(state: BuilderState, headless: HeadlessApi, title: string, 
 	if (draft.kind === "sim") {
 		const report = await checkSimCode(draft.code, { requireTest: strict });
 		if (!report.ok) { const list = report.problems.map((p) => `- ${p}`).join("\n"); return settle(report.problems.join("\n"), `FAILED:\n${list}\nFix these and send it again.`); }
-		const html = simDocument(title, draft.code);
+		const html = simDocument(title, `${report.fit ? `simView(${JSON.stringify(report.fit)});\n` : ""}${draft.code}`);
 		// The sandbox proved the script; the browser, where there is one, proves the page around it.
 		if (!state.noBrowser) {
 			let run: DemoRunResult | null = null;

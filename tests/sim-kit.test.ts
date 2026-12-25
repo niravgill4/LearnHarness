@@ -33,11 +33,20 @@ describe("simulation checks (script sandbox, no browser)", () => {
 			["sim({ setup: () => ({ x: 0 }), step(c) { }, draw(c) { c.dot([c.s.x, 1]) } })", /does not change while it plays/],
 			["sim({ draw(c) { c.dot([1, 1]) }, onTick() {} })", /Unknown field "onTick"/],
 			["sim({\n draw(c) { c.dot([1 1]) } })", /line 2/],
+			["sim({ setup: () => ({ x: 0 }), rates: () => ({ y: 1 }), draw(c) { c.dot([c.s.x, 1]) } })", /did not return a starting value/],
 			["const x = 1;", /never called sim/],
 			["sim({ controls: { a: { min: 1, max: 3 } }, readouts: { Twice: (c) => c.p.a * 3 }, draw(c) { c.dot([c.p.a, 0]) }, tests: [{ set: { a: 2 }, expect: { Twice: 4 } }] })", /Test 1 failed.*"Twice" was 6, expected 4/],
 		];
 		for (const [code, expected] of cases) assert.match(await problems(code), expected, code);
 		assert.match(await problems("sim({ draw(c) { c.dot([1, 1]) } })", true), /Add tests/);
+	});
+	it("widens a view that cuts the drawing off, and refuses one that is far off", async () => {
+		const swing = (x: string) => `sim({ view: { x: ${x}, y: [-1, 1] }, draw(c) { c.dot([2 * Math.sin(c.t), 0]) } })`;
+		const report = await checkSimCode(swing("[-1, 1]"));
+		assert.equal(report.ok, true);
+		assert.ok(report.fit!.x[0]! < -1.9 && report.fit!.x[1]! > 1.9);
+		assert.deepEqual(report.fit!.y, [-1, 1]);
+		assert.match(await problems(swing("[-0.05, 0.05]")), /leaves the picture/);
 	});
 	it("has no way out of the sandbox", async () => {
 		for (const name of ["process", "require", "fetch", "XMLHttpRequest", "globalThis.document"]) assert.match(await problems(`if (typeof ${name} !== "undefined") throw new Error("reachable"); sim({ draw(c) { c.dot([1, 1]) } })`), /^$/, name);
@@ -69,6 +78,12 @@ describe("simulation model", () => {
 		const sim = new Sim({ setup: () => ({ x: 0 }), step(c: any) { c.s.x += Math.random(); }, draw(c: any) { c.dot([c.s.x, 0]); } });
 		const run = () => { sim.reset(); for (let i = 0; i < 20; i++) sim.tick(); return sim.s.x; };
 		assert.equal(run(), run());
+	});
+	it("follows a stated law accurately, at the step size it uses on screen", () => {
+		const sim = new Sim({ setup: () => ({ x: 1, v: 0, pair: [1, 2] }), rates: (c: any) => ({ x: c.s.v, v: -4 * c.s.x, pair: [0, 1] }), draw(c: any) { c.dot([c.s.x, 0]); } });
+		for (let i = 0; i < 1200; i++) sim.tick();
+		assert.ok(Math.abs(sim.s.x - Math.cos(2 * sim.t)) < 1e-6, "ten seconds of an oscillator");
+		assert.ok(Math.abs(sim.s.pair[1] - 12) < 1e-9);
 	});
 	it("formats values for people", () => {
 		assert.deepEqual([0, 3.14159, 42.123, 12345.6, 0.00001234, true].map((v) => format(v)), ["0.00", "3.14", "42.1", "12,346", "1.23 × 10⁻⁵", "Yes"]);
