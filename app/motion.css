@@ -36,6 +36,20 @@
  .studio-suggestion:nth-child(4) { animation-delay:305ms; }
  .workspace-sidebar :is([data-testid="session-row"],[data-testid="session-row-kbd"]) { animation:lh-enter .32s var(--ease-glide) backwards; }
 
+ /* Practice. A problem, its verdict and the answer tools arrive piece by piece. */
+ [data-testid="practice-dock"] > div > *,[data-testid="question-dock"] > *,.lesson-view [data-testid="composer"] { animation:lh-enter .45s var(--ease-glide) backwards; }
+ [data-testid="practice-dock"] > div > :nth-child(2) { animation-delay:70ms; }
+ [data-testid="practice-dock"] > div > :nth-child(n+3),[data-testid="question-dock"] > :nth-child(n+2) { animation-delay:130ms; }
+ .practice-answer-tools > div:not([hidden]) { animation:lh-enter .4s var(--ease-glide) backwards; }
+ .lh-card-enter { animation:lh-enter .5s var(--ease-glide) backwards; }
+ [data-testid="conclude-card"] > * { animation:lh-enter .45s var(--ease-glide) backwards; animation-delay:120ms; }
+ [data-testid="conclude-card"] > :nth-child(n+3) { animation-delay:220ms; }
+ [data-testid="conclude-card"] [data-slot="status-badge"] { animation:lh-badge-in .5s var(--ease-glide) .24s backwards; }
+ @keyframes lh-badge-in { from { opacity:0; scale:.6; } }
+ .learning-journey li { animation:lh-enter .45s var(--ease-glide) backwards; }
+ .learning-journey li:nth-child(2) { animation-delay:60ms; }
+ .learning-journey li:nth-child(3) { animation-delay:120ms; }
+
 .tour-copy,.tour-demo-content { animation:lh-enter .45s var(--ease-glide) backwards; }
  .tour-demo-content { animation-delay:80ms; }
 
@@ -55,15 +69,20 @@
 /* One highlight glides to whichever choice is current, where the browser can
    anchor it; elsewhere each choice keeps its own. */
 @supports (anchor-scope:--a) {
- .lh-segmented,.sidebar-links,.lh-settings-nav { position:relative; isolation:isolate; anchor-scope:--lh-current; }
+ .lh-segmented,.sidebar-links,.lh-settings-nav,.practice-answer-modes,.practice-segmented-tools,[data-testid="home-mode-switch"] { position:relative; isolation:isolate; anchor-scope:--lh-current; }
  .lh-segmented button:is([aria-pressed="true"],[aria-selected="true"]),.sidebar-links [aria-current="page"],.lh-settings-nav [aria-current="true"] { anchor-name:--lh-current; }
  .lh-segmented.lh-segmented button:is([aria-pressed="true"],[aria-selected="true"]),.sidebar-links.sidebar-links [aria-current="page"],.lh-settings-nav.lh-settings-nav [aria-current="true"] { background:transparent; box-shadow:none; }
  .lh-segmented:has(> button:is([aria-pressed="true"],[aria-selected="true"]))::before,.sidebar-links:has(> [aria-current="page"])::before,.lh-settings-nav::before { content:""; position:absolute; z-index:-1; position-anchor:--lh-current; top:anchor(top); left:anchor(left); width:anchor-size(width); height:anchor-size(height); background:var(--raised); box-shadow:var(--lift-1); pointer-events:none; }
+ .practice-answer-modes.practice-answer-modes button[aria-pressed="true"],.practice-segmented-tools.practice-segmented-tools .is-active,.composer-stats.composer-stats [data-testid="home-mode-switch"] button[aria-pressed="true"] { background:transparent; box-shadow:none; }
+ .practice-answer-modes button[aria-pressed="true"],.practice-segmented-tools .is-active,[data-testid="home-mode-switch"] button[aria-pressed="true"] { anchor-name:--lh-current; }
+ .practice-answer-modes:has(> [aria-pressed="true"])::before,.practice-segmented-tools:has(> .is-active)::before,[data-testid="home-mode-switch"]:has(> [aria-pressed="true"])::before { content:""; position:absolute; z-index:-1; position-anchor:--lh-current; top:anchor(top); left:anchor(left); width:anchor-size(width); height:anchor-size(height); border-radius:99px; background:var(--raised); box-shadow:var(--lift-1); pointer-events:none; }
+ .practice-segmented-tools.practice-segmented-tools:has(> .is-active)::before { background:var(--primary); }
+ .dark .practice-answer-modes::before,.dark [data-testid="home-mode-switch"]::before { background:color-mix(in oklab,var(--foreground) 13%,var(--card)) !important; }
  .lh-segmented::before { border-radius:9px; }
  .dark .lh-segmented::before { background:color-mix(in oklab,var(--foreground) 13%,var(--card)) !important; }
  .sidebar-links::before { border-radius:12px; }
  .lh-settings-nav.lh-settings-nav::before { border-radius:12px; background:var(--accent); box-shadow:none; }
  @media(prefers-reduced-motion:no-preference) {
-  .lh-segmented::before,.sidebar-links::before,.lh-settings-nav::before { transition:top .36s var(--ease-glide),left .36s var(--ease-glide),width .36s var(--ease-glide),height .36s var(--ease-glide); }
+  .lh-segmented::before,.sidebar-links::before,.lh-settings-nav::before,.practice-answer-modes::before,.practice-segmented-tools::before,[data-testid="home-mode-switch"]::before { transition:top .36s var(--ease-glide),left .36s var(--ease-glide),width .36s var(--ease-glide),height .36s var(--ease-glide); }
  }
 }
