@@ -68,6 +68,9 @@ const PAGE_RULES = `FREE PAGES (write_demo):
   pause and reset, and respect prefers-reduced-motion.
 - Keep words off the drawing: sentences and numbers go beside it as text, and labels in it are one to four words
   that touch neither the shapes nor each other.
+  Each label sits closer to the thing it names than to anything else.
+- Put the controls right under the picture they change, so both fit on one laptop screen. Numbers, extra pictures
+  and explanations come after the controls.
 - It runs in a sandboxed frame. Avoid CDN imports: if one fails to load, the demo fails.
 - Show results in <output> elements. After a change you may call
   window.cognera?.reportObservation({ parameters: { "Speed": speed }, result: "Range: " + range + " m" }).

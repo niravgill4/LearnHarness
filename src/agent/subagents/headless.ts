@@ -386,6 +386,11 @@ const EXERCISE_PAGE = `(async () => {
 	if (wide > 2) warnings.push("The page is " + wide + "px wider than its frame.");
 	const bare = [...document.querySelectorAll("input,select")].filter((e) => visible(e) && !e.labels?.length && !e.getAttribute("aria-label") && !e.getAttribute("aria-labelledby")).length;
 	if (bare) warnings.push(bare + " control(s) have no label.");
+	const ghosts = [...document.querySelectorAll("body *")].filter((e) => {
+		const own = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()).join(""); if (!own || !visible(e) || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+		const css = getComputedStyle(e); return css.color === css.backgroundColor && css.backgroundImage === "none";
+	});
+	if (ghosts.length) warnings.push("These can't be seen, because the words have the same color as their own background: " + ghosts.slice(0, 5).map((e) => JSON.stringify(e.textContent.trim().slice(0, 20))).join(", ") + ".");
 	return { empty, warnings };
 })()`;
 

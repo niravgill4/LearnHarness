@@ -24,6 +24,19 @@ describe("simulation layout", () => {
 		for (const p of placed) assert.ok(p.box[0] >= 0 && p.box[1] >= 0 && p.box[2] <= 600);
 		apart(placed);
 	});
+	it("keeps a word at its own spot when the other word can sit anywhere along a line", () => {
+		// The coffee market from the trials: "sellers keep $3.50" slid down to the $2 level, where it read as a wrong price.
+		const { placed, cam } = picture((c) => {
+			c.rect([0, 4], 90, 0.5, { fill: "blue", opacity: 0.16, width: 0 }); c.rect([0, 3.5], 90, 0.5, { fill: "orange", opacity: 0.16, width: 0 }); c.polygon([[90, 4.5], [100, 4], [90, 3.5]], { fill: "gray", opacity: 0.3, width: 1 });
+			c.line([0, 4], [160, 4], { dash: true, width: 1 }); c.text([146, 4.15], "old price");
+			c.line([160, 1], [40, 7], { width: 3, label: "demand" }); c.line([40, 1], [160, 7], { width: 3, label: "supply" }); c.line([20, 1], [140, 7], { width: 2, dash: true, label: "supply plus tax" });
+			c.line([0, 4.5], [90, 4.5], { dash: true }); c.line([0, 3.5], [90, 3.5], { dash: true }); c.line([90, 3.5], [90, 4.5], { width: 7 }); c.line([87, 4.5], [93, 4.5]); c.line([87, 3.5], [93, 3.5]);
+			c.text([75, 4.29], "tax $1.00"); c.text([20, 4.68], "buyers pay $4.50"); c.text([20, 3.32], "sellers keep $3.50"); c.dot([100, 4], { size: 7, fill: false });
+		}, 464, { x: [0, 160], y: [1, 7], equal: false, xLabel: "Cups per day", yLabel: "Price ($)" });
+		const price = placed.find((p) => p.q.text.startsWith("sellers"))!, level = cam.map([20, 3.5])[1];
+		assert.ok(price.box[1] - level < 8, `${price.box[1] - level} px below its line`);
+		apart(placed);
+	});
 	it("puts sentences under the picture and names in it", () => {
 		const { shapes, placed } = picture((c) => { c.text([5, 5], "Some light escapes, bending away from the normal"); c.note("Short."); c.text([2, 2], "water"); });
 		assert.deepEqual(placed.map((p) => p.q.text), ["water"]);

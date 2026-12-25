@@ -158,7 +158,9 @@ export function placeWords(shapes: Shape[], cam: Camera, measure: Measure, memor
 	});
 	const boxAt = (j: (typeof jobs)[number], o: { x: number; y: number }): Box => [o.x - j.w / 2, o.y - j.h / 2, o.x + j.w / 2, o.y + j.h / 2];
 	// Twice: the second time every word knows where the others went.
-	for (let round = 0; round < 2; round++) for (const j of jobs) {
+	// Words with one fixed spot go first, because a word along a line has many good places.
+	const order = [...jobs].sort((a, b) => Number(!!a.q.near) - Number(!!b.q.near));
+	for (let round = 0; round < 2; round++) for (const j of order) {
 		let best = Infinity; const before = j.pick;
 		j.options.forEach((o, i) => {
 			let cost = o.cost - (j.last?.place === i ? 0.9 : 0) - (before === i ? 0.05 : 0); if (cost >= best) return;

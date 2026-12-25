@@ -51,6 +51,8 @@ window.addEventListener("load",function(){setTimeout(capture,200);setTimeout(pos
 
 /** Simulations need nothing from the network, so their document may not use it. */
 const SIM_POLICY = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">`;
+/** Pages often hide a later step with the hidden attribute and then show it by accident, because their own display rule wins. */
+const HIDDEN_STAYS_HIDDEN = `<style>[hidden]:not([hidden="until-found"]){display:none!important}</style>`;
 const DOCTYPE = /^\s*<!doctype[^>]*>/i;
 
 export function isSimDocument(html: string): boolean {
@@ -71,7 +73,7 @@ export function simCode(html: string): string {
 /** The frame document. Everything the host adds goes first, right after the doctype. */
 export function buildDemoSrcDoc(html: string, options: { dark?: boolean } = {}): string {
 	const body = html.replace(DOCTYPE, "");
-	if (!isSimDocument(html)) return `<!doctype html>${DEMO_BRIDGE_SCRIPT}${body}`;
+	if (!isSimDocument(html)) return `<!doctype html>${DEMO_BRIDGE_SCRIPT}${HIDDEN_STAYS_HIDDEN}${body}`;
 	return `<!doctype html><html data-sim data-theme="${options.dark ? "dark" : "light"}">${SIM_POLICY}${DEMO_BRIDGE_SCRIPT}<script>${SIM_KIT_PAGE}</script>${body}`;
 }
 
