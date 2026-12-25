@@ -32,7 +32,7 @@ import { profileSettings } from "@/lib/supabase/profile-settings";
  */
 
 import { isBuiltinThemeId, type AgentSettings, type AppearanceSettings, type ChatSettings, type ModelsSettings } from "@/src/core";
-import { createClient } from "@/lib/supabase/server";
+import { requestAccount } from "@/lib/supabase/request-account";
 import { readProfileKeys } from "@/lib/supabase/profile-keys";
 import {
 	SETTINGS_SECTIONS,
@@ -73,23 +73,20 @@ export async function PUT(request: Request, ctx: { params: Promise<{ section: st
 		return Response.json({ error: parsed.error }, { status: 400 });
 	}
 
-	const supabase = await createClient();
+	const account = await requestAccount();
+	if (account instanceof Response) return account;
+	const { client: supabase, user } = account;
 	let userKeys: Record<string, string> = {};
-	let user: any = null;
 	if (supabase) {
-		const { data } = await supabase.auth.getUser();
-		user = data.user;
-		if (user) {
-			const { data: profile } = await supabase
-				.from("profiles")
-				.select("encrypted_keys")
-				.eq("id", user.id)
-				.single();
-			if (profile?.encrypted_keys) {
-				try {
-					userKeys = readProfileKeys(profile.encrypted_keys);
-				} catch {}
-			}
+		const { data: profile } = await supabase
+			.from("profiles")
+			.select("encrypted_keys")
+			.eq("id", user.id)
+			.single();
+		if (profile?.encrypted_keys) {
+			try {
+				userKeys = readProfileKeys(profile.encrypted_keys);
+			} catch {}
 		}
 	}
 

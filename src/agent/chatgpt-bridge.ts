@@ -2,7 +2,7 @@ import type { Model } from "@earendil-works/pi-ai";
 import { onWebSubscriptionPacket, webSubscriptionRequest, webSubscriptionsEnabled } from "./subscription-runtime.ts";
 import type { ChatGPTStatus } from "../core/contracts/chatgpt.ts";
 import type { AdmissionScope, NoDispatchKind } from "./chatgpt-request-cycle.ts";
-import { getActiveUserKeys } from "../core/user-auth-context.ts";
+import { eventUserId, getActiveUserId, getActiveUserKeys } from "../core/user-auth-context.ts";
 import { isFakeModel } from "../core/contracts/models.ts";
 export type { ChatGPTStatus } from "../core/contracts/chatgpt.ts";
 export interface Stamp { epoch: number; authorityRevision: number; revision: number }
@@ -10,9 +10,15 @@ interface StatusValue extends Stamp { status: ChatGPTStatus }
 interface ModelsValue extends StatusValue { accountId: string | null; models: { id: string; name: string }[] }
 interface LeaseValue extends Stamp { accessToken: string; accountId: string }
 interface Pending { op: string; resolve: (v: unknown) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }
-interface BridgeState {
+interface ConnectionState {
  status: ChatGPTStatus; stamp: Stamp; models: Model<"openai-responses">[]; catalogAccount: string | null;
- pending: Map<string, Pending>; controllers: Map<AbortController, boolean>; listeners: Set<() => void>; counter: number; catalogRequest: number;
+ controllers: Map<AbortController, boolean>; catalogRequest: number;
+}
+/** The user a connection belongs to; null is the owner of a local install. */
+type UserId = string | null;
+interface BridgeState {
+ connections: Map<UserId, ConnectionState>;
+ pending: Map<string, Pending>; listeners: Set<(userId: UserId) => void>; counter: number;
 }
 const key = Symbol.for("lh.chatgpt.bridge");
 const unavailable = (): ChatGPTStatus => ({ available: false, pending: false, allowBackgroundUse: true, activeId: null, accounts: [], error: null });
@@ -27,18 +33,19 @@ function runtimeConnected(): boolean { return desktopIPCConnected() || webSubscr
 function bridge(): BridgeState {
  const global = globalThis as typeof globalThis & { [key]?: BridgeState };
  if (!global[key]) {
-  const state: BridgeState = { status: unavailable(), stamp: { epoch: 0, authorityRevision: 0, revision: 0 }, models: [], catalogAccount: null, pending: new Map(), controllers: new Map(), listeners: new Set(), counter: 0, catalogRequest: 0 };
+  const state: BridgeState = { connections: new Map(), pending: new Map(), listeners: new Set(), counter: 0 };
   global[key] = state;
-  const receive = (raw: unknown) => {
+  const receive = (raw: unknown, userId: UserId) => {
    const m = raw as { channel?: string; kind?: string; id?: string; op?: string; ok?: boolean; value?: unknown; stamp: Stamp; status: ChatGPTStatus; invalidate?: string; error?: string };
    if (m?.channel !== "lh:chatgpt") return;
-   if (m.kind === "state" && validStamp(m.stamp) && m.stamp.revision >= state.stamp.revision) {
-    acceptStatus(state, { ...m.stamp, status: m.status });
-    if (m.invalidate === "all") { state.catalogRequest++; clearCatalog(state); }
+   const mine = connection(userId);
+   if (m.kind === "state" && validStamp(m.stamp) && m.stamp.revision >= mine.stamp.revision) {
+    acceptStatus(mine, { ...m.stamp, status: m.status });
+    if (m.invalidate === "all") { mine.catalogRequest++; clearCatalog(mine); }
     if (m.invalidate === "all" || m.invalidate === "background") {
-     for (const [controller, background] of state.controllers) if (m.invalidate === "all" || background) controller.abort(m.invalidate === "all" ? "all" : "background");
+     for (const [controller, background] of mine.controllers) if (m.invalidate === "all" || background) controller.abort(m.invalidate === "all" ? "all" : "background");
     }
-    for (const listener of state.listeners) listener();
+    for (const listener of state.listeners) listener(userId);
    }
    if (m.id) {
     const call = state.pending.get(m.id);
@@ -48,21 +55,29 @@ function bridge(): BridgeState {
     else call.reject(new Error(m.error ?? "ChatGPT connection failed."));
    }
   };
-  process.on("message", (raw: unknown) => { if (desktopIPCConnected()) receive(raw); });
-  onWebSubscriptionPacket("lh:chatgpt", (packet) => { if (webSubscriptionsEnabled()) receive(packet); });
+  process.on("message", (raw: unknown) => { if (desktopIPCConnected()) receive(raw, null); });
+  onWebSubscriptionPacket("lh:chatgpt", (packet) => { if (webSubscriptionsEnabled()) receive(packet, eventUserId()); });
   process.on("disconnect", () => {
    if (webSubscriptionsEnabled()) return;
-   state.status = unavailable(); clearCatalog(state); state.catalogRequest++;
-   for (const controller of state.controllers.keys()) controller.abort("all");
+   const mine = connection(null);
+   mine.status = unavailable(); clearCatalog(mine); mine.catalogRequest++;
+   for (const controller of mine.controllers.keys()) controller.abort("all");
    for (const call of state.pending.values()) { clearTimeout(call.timer); call.reject(new Error("The desktop connection closed.")); }
    state.pending.clear();
-   for (const listener of state.listeners) listener();
+   for (const listener of state.listeners) listener(null);
   });
  }
  return global[key];
 }
-function clearCatalog(state: BridgeState) { state.models = []; state.catalogAccount = null; }
-function acceptStatus(state: BridgeState, value: StatusValue) {
+/** One user's connection, by default the active user's. */
+function connection(userId: UserId = getActiveUserId()): ConnectionState {
+ const { connections } = bridge();
+ let state = connections.get(userId);
+ if (!state) connections.set(userId, state = { status: unavailable(), stamp: { epoch: 0, authorityRevision: 0, revision: 0 }, models: [], catalogAccount: null, controllers: new Map(), catalogRequest: 0 });
+ return state;
+}
+function clearCatalog(state: ConnectionState) { state.models = []; state.catalogAccount = null; }
+function acceptStatus(state: ConnectionState, value: StatusValue) {
  if (!validStamp(value) || value.revision < state.stamp.revision) return;
  if (value.epoch !== state.stamp.epoch || value.authorityRevision !== state.stamp.authorityRevision || value.status.activeId !== state.status.activeId) clearCatalog(state);
  state.status = value.status; state.stamp = { epoch: value.epoch, authorityRevision: value.authorityRevision, revision: value.revision };
@@ -97,7 +112,7 @@ export const DEFAULT_CHATGPT_MODELS: Model<"openai-responses">[] = [
 	{ id: "o1-mini", name: "o1-mini", provider: "chatgpt", api: "openai-responses", baseUrl: "https://api.openai.com/v1", reasoning: true, input: ["text", "image"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 128000, maxTokens: 16384 },
 ];
 
-export function chatGPTStatus(): ChatGPTStatus { return bridge().status; }
+export function chatGPTStatus(): ChatGPTStatus { return connection().status; }
 export function chatGPTConnected(): boolean {
 	const userKeys = getActiveUserKeys();
 	if (userKeys !== null) {
@@ -117,9 +132,9 @@ export function chatGPTBackgroundAllowed(): boolean {
 	const s = chatGPTStatus();
 	return chatGPTConnected() && s.allowBackgroundUse === true;
 }
-export function onChatGPTChange(listener: () => void): () => void { bridge().listeners.add(listener); return () => { bridge().listeners.delete(listener); }; }
+export function onChatGPTChange(listener: (userId: UserId) => void): () => void { bridge().listeners.add(listener); return () => { bridge().listeners.delete(listener); }; }
 export function chatGPTModels(): Model<"openai-responses">[] {
-	const live = bridge().models.filter((m) => !isFakeModel(m.id, m.name));
+	const live = connection().models.filter((m) => !isFakeModel(m.id, m.name));
 	if (live.length > 0) return live;
 	if (chatGPTConnected()) return DEFAULT_CHATGPT_MODELS.filter((m) => !isFakeModel(m.id, m.name));
 	return [];
@@ -139,7 +154,7 @@ export function chatGPTScope(selectedModelId: string): AdmissionScope {
 		} catch {}
 		throw new Error("ChatGPT account model catalog is unavailable");
 	}
-	const state = bridge();
+	const state = connection();
 	if (!chatGPTConnected() || !state.catalogAccount || state.catalogAccount !== state.status.activeId || !chatGPTModel(selectedModelId)) throw new Error("ChatGPT account model catalog is unavailable");
 	return { accountId: state.catalogAccount, epoch: state.stamp.epoch, authorityRevision: state.stamp.authorityRevision, selectedModelId };
 }
@@ -148,7 +163,7 @@ export function chatGPTScopeCurrent(scope: AdmissionScope): boolean {
 	if (userKeys !== null) {
 		return chatGPTConnected() && !!chatGPTModel(scope.selectedModelId);
 	}
-	const s = bridge();
+	const s = connection();
 	return runtimeConnected() && chatGPTConnected() && scope.accountId === s.catalogAccount && scope.accountId === s.status.activeId && scope.epoch === s.stamp.epoch && scope.authorityRevision === s.stamp.authorityRevision && !!chatGPTModel(scope.selectedModelId);
 }
 export async function chatGPTLease(scope: AdmissionScope, background: boolean): Promise<LeaseValue> {
@@ -178,14 +193,14 @@ export async function chatGPTDenial(scope: AdmissionScope | undefined, controlle
  if (!scope || !chatGPTScopeCurrent(scope)) return "other";
  if (controller.signal.reason === "background") return "background";
  if (!background) return "other";
- try { const value = await chatGPTRequest<StatusValue>("status"); acceptStatus(bridge(), value); }
+ try { const value = await chatGPTRequest<StatusValue>("status"); acceptStatus(connection(), value); }
  catch { return "other"; }
  if (controller.signal.reason === "all" || !chatGPTScopeCurrent(scope)) return "all";
  return !chatGPTBackgroundAllowed() ? "background" : "other";
 }
 /** Preserve account order; unknown capabilities/windows are never fabricated. */
 export async function refreshChatGPTModels(supported: Model<"openai-responses">[]): Promise<void> {
- const state = bridge();
+ const state = connection();
  if (!runtimeConnected()) { clearCatalog(state); return; }
  const sequence = ++state.catalogRequest;
  try {
@@ -214,6 +229,6 @@ export async function refreshChatGPTModels(supported: Model<"openai-responses">[
  } catch { if (sequence === state.catalogRequest) clearCatalog(state); }
 }
 export function chatGPTAbortController(background = true): { controller: AbortController; release: () => void } {
- const state = bridge(); const controller = new AbortController(); state.controllers.set(controller, background);
+ const state = connection(); const controller = new AbortController(); state.controllers.set(controller, background);
  return { controller, release: () => { state.controllers.delete(controller); } };
 }

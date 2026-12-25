@@ -68,6 +68,7 @@ import {
 } from "../core/contracts.ts";
 import type { TurnInput, UserSteerInput } from "../core/input-events.ts";
 import { hasUnresolvedQuestion, endsInDismissal, endsInQuestionRecovery, newUserSteer, type LhMessage } from "../core/native-messages.ts";
+import { userAuthStorage, type UserAuthContext } from "../core/user-auth-context.ts";
 import { prepareSubmissionImages, submissionImagePolicyKey } from "./submission-images.ts";
 import { fireJobAbort, isJobLive } from "../agent/subagents/aborts.ts";
 import { stores, effectiveSettings } from "./stores.ts";
@@ -91,6 +92,8 @@ export function setPluginJobRecovery(recover: PluginJobRecovery): void {
 
 interface QueuedSteer {
 	steer: SteerMessage;
+	/** The account that queued it, so a later wake runs as that account. */
+	account?: UserAuthContext;
 	promise: Promise<void>;
 	/** Wake cargo remains owned here, but must not steer into its own run. */
 	waking?: boolean;
@@ -242,7 +245,7 @@ function queueSteer(chatId: string, steer: SteerMessage): QueuedSteer {
 	const promise = new Promise<void>((res, rej) => { resolve = res; reject = rej; });
 	// Recovery/registration may own an entry with no waiting caller.
 	void promise.catch(() => undefined);
-	const entry: QueuedSteer = { steer, promise, resolve, reject };
+	const entry: QueuedSteer = { steer, account: userAuthStorage.getStore() ?? undefined, promise, resolve, reject };
 	queue.push(entry);
 	state().queues.set(chatId, queue);
 	return entry;
@@ -633,21 +636,27 @@ async function pump(chatId: string): Promise<void> {
 // Connection changes are the only wake for consent-deferred automatic work.
 // No retry timer, inference, or API-key fallback is started while consent is off.
 state().stopConnectionWatch?.();
-state().stopConnectionWatch = onSubscriptionChange(() => {
+state().stopConnectionWatch = onSubscriptionChange((userId) => {
 	const s = state();
-	for (const [chatId, agent] of s.liveAgents) {
-		if (!isSubscriptionProvider(agent.state?.model?.provider) || automaticFollowUpAllowed(chatId, agent)) continue;
+	// Wake only the changed account's sessions, each as its own account.
+	const owned = (chatId: string, wake: () => void) => {
+		const account = s.queues.get(chatId)?.find((entry) => entry.account)?.account;
+		if ((account?.userId ?? null) !== userId) return;
+		if (account) userAuthStorage.run(account, wake); else userAuthStorage.exit(wake);
+	};
+	for (const [chatId, agent] of s.liveAgents) owned(chatId, () => {
+		if (!isSubscriptionProvider(agent.state?.model?.provider) || automaticFollowUpAllowed(chatId, agent)) return;
 		const consumed = new Set(agent.state.messages.map((m) => (m as { id?: string }).id));
 		const pending = (s.queues.get(chatId) ?? []).filter((entry) => entry.handedTo === agent && !consumed.has(entry.steer.id));
-		if (pending.length === 0) continue;
+		if (pending.length === 0) return;
 		agent.clearSteeringQueue();
 		for (const entry of pending) entry.handedTo = undefined;
 		for (const entry of s.userSteers.get(chatId) ?? []) if (!consumed.has(entry.message.id)) entry.handedTo = undefined;
 		handOffEligible(chatId, agent); // only unconsumed learner input; never replay consumed steers
-	}
-	for (const chatId of s.queues.keys()) {
+	});
+	for (const chatId of [...s.queues.keys()]) owned(chatId, () => {
 		if (automaticFollowUpAllowed(chatId, s.liveAgents.get(chatId))) void pump(chatId);
-	}
+	});
 });
 
 function deferOrReject(chatId: string, entry: QueuedSteer, error: Error): void {

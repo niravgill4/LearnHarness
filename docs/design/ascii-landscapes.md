@@ -1,29 +1,29 @@
-# ASCII landscape surfaces
+# ASCII landscape videos
 
 ## Direction
 
-The user chose "Morning" from four versions of a light redesign and asked for more ASCII art, because it was too faint before. So each landscape is now drawn in real characters, dark enough to read as characters, on every main screen. DESIGN.md records the system as built.
+The user chose "Morning" from four versions of a light redesign and asked for more ASCII. That was first built as characters drawn live, which the user corrected: they meant more of the nine ASCII videos they supplied. So the app plays those files, at full strength, in framed windows on every main screen. DESIGN.md records the system as built.
 
-## Where it appears
+## Where they play
 
-| Screen | Landscape |
+| Screen | Window |
 |---|---|
-| Home | Live, opening to the right of the heading |
-| Lesson and practice | Live header that folds to a strip as you read; the session keeps the same scene every time |
-| New session, Notebook without pages, Chains, sign-in and setup | Live |
-| Sessions list, sidebar, Settings, lesson setup | Printed stills |
-| A demo or picture being built | A moving strip of the lesson's scene |
-
-## How it is drawn
-
-`lib/ascii-landscape-renderer.ts` runs one WebGL canvas per surface. For each character cell it samples the clear clip (`public/landscapes/clear`), picks a character by brightness, and prints it in a dark ink of that scene's color, or a light ink on dark paper. `edge` thins the art into the page before it reaches text.
+| Home | Wide, on top, with the scene name, shuffle and pause |
+| Lesson and practice | Tall above the title, closing to a band as you scroll; the session keeps the same scene every time |
+| New session, new practice, Notebook without pages | Fills the free height above the heading |
+| Chains | A band above the table |
+| Sign-in and setup | Full height beside the form, or above it on a phone |
+| Sidebar, Settings, model setup, lesson setup | A small window |
+| Sessions on Home | A still that plays on hover or focus |
+| A demo or picture being built | A window in its card |
 
 ## Runtime rules
 
 - Decorative: hidden from screen readers, never captures pointer events.
-- A printed still shows until the first frame, and stays without WebGL.
-- Reduced motion and data saving draw one frame. Offscreen surfaces, hidden windows and the pause button stop drawing.
-- No React updates per frame.
+- The still shows first and stays if the video can't play. The video fades in on its first frame.
+- A video loads only when its window is seen. Offscreen windows, hidden tabs and the pause button pause it; a replaced scene drops its download.
+- Reduced motion and data saving show the still and load no video.
+- Small windows use `public/landscapes/small`.
 - Scene and pause use versioned browser storage and work without it.
 
 ## Sources

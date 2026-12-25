@@ -10,7 +10,7 @@ export function ComposerActions({ picker, setup }: { picker?: ReactNode; setup?:
 	return (
 		<div
 			data-testid="composer-actions"
-			className={`pointer-events-auto mb-2 flex flex-wrap items-center gap-2 ${picker ? "justify-start" : "justify-center"}`}
+			className="pointer-events-auto mb-2 flex flex-wrap items-center justify-start gap-2"
 		>
 			{picker}
 			{setup}

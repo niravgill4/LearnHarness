@@ -1,6 +1,6 @@
 import { compactionInFlight, deleteChatSession, getChat, isTurnRunning, sessionCoverage, sessionCost, stores, emitForAccount, turnFailure, type ChatDeleteMode, pluginQuestionAvailabilityOf, reconcilePluginQuestionCompatibility, type QuestionTypeResolver, getPluginQuestionTypeResolver, getPluginHost, pluginProblemAvailabilityOf, type ProblemTypeResolver, userAuthStorage, type UserAuthContext } from "@/src/server";
 import { pendingPluginQuestionOf, activeProblemOf } from "@/src/core";
-import { createClient } from "@/lib/supabase/server";
+import { requestAccount } from "@/lib/supabase/request-account";
 import { restoreChatFromCloud } from "@/lib/supabase/sync";
 import { restoreChatRecord } from "@/src/server";
 import { loadAccountGraph } from "@/lib/supabase/account-graph";
@@ -8,31 +8,30 @@ import { profileSettings } from "@/lib/supabase/profile-settings";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
 	const { id } = await params;
-	const supabase = await createClient();
+	const caller = await requestAccount();
+	if (caller instanceof Response) return caller;
+	const { client: supabase, user } = caller;
 	let account: UserAuthContext | undefined;
 	let cloudTurnInFlight = false;
 	if (supabase) {
-		const { data: { user } } = await supabase.auth.getUser();
-		if (user) {
-			const [chatResult, taskResult, profileResult, graph] = await Promise.all([
-				supabase.from("chats").select("id").eq("id", id).eq("user_id", user.id).maybeSingle(),
-				supabase.from("cloud_tasks").select("id").eq("chat_id", id).eq("user_id", user.id).eq("kind", "turn").in("status", ["queued", "running"]).limit(1).maybeSingle(),
-				supabase.from("profiles").select("model_settings, theme_settings").eq("id", user.id).single(),
-				loadAccountGraph(user.id),
-			]);
-			if (chatResult.error || taskResult.error || profileResult.error) return Response.json({ error: "Your session could not be loaded." }, { status: 503 });
-			const chatRow = chatResult.data;
-			if (!chatRow) return Response.json({ error: "Not found" }, { status: 404 });
-			cloudTurnInFlight = Boolean(taskResult.data);
-			account = { userId: user.id, keys: {}, settings: profileSettings(profileResult.data), graphStore: graph.store };
+		const [chatResult, taskResult, profileResult, graph] = await Promise.all([
+			supabase.from("chats").select("id").eq("id", id).eq("user_id", user.id).maybeSingle(),
+			supabase.from("cloud_tasks").select("id").eq("chat_id", id).eq("user_id", user.id).eq("kind", "turn").in("status", ["queued", "running"]).limit(1).maybeSingle(),
+			supabase.from("profiles").select("model_settings, theme_settings").eq("id", user.id).single(),
+			loadAccountGraph(user.id),
+		]);
+		if (chatResult.error || taskResult.error || profileResult.error) return Response.json({ error: "Your session could not be loaded." }, { status: 503 });
+		const chatRow = chatResult.data;
+		if (!chatRow) return Response.json({ error: "Not found" }, { status: 404 });
+		cloudTurnInFlight = Boolean(taskResult.data);
+		account = { userId: user.id, keys: {}, settings: profileSettings(profileResult.data), graphStore: graph.store };
 
-			// If local chat record is missing, hydrate from Supabase cloud
-			if (!isTurnRunning(id)) {
-				const cloudChat = await restoreChatFromCloud(id, user.id, supabase);
-				// Never fall back to the cached copy: it may not be this account's.
-				if (!cloudChat) return Response.json({ error: "Your session could not be loaded." }, { status: 503 });
-				restoreChatRecord(cloudChat, true);
-			}
+		// If local chat record is missing, hydrate from Supabase cloud
+		if (!isTurnRunning(id)) {
+			const cloudChat = await restoreChatFromCloud(id, user.id, supabase);
+			// Never fall back to the cached copy: it may not be this account's.
+			if (!cloudChat) return Response.json({ error: "Your session could not be loaded." }, { status: 503 });
+			restoreChatRecord(cloudChat, true);
 		}
 	}
 	const render = async () => {
@@ -95,14 +94,13 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 		return Response.json({ error: "title must be a non-empty string" }, { status: 400 });
 	}
 	const title = body.title.trim();
-	const supabase = await createClient();
-	const user = supabase ? (await supabase.auth.getUser()).data.user : null;
+	const account = await requestAccount();
+	if (account instanceof Response) return account;
+	const { client: supabase, user } = account;
 	const record = emitForAccount(user?.id, () => stores.chatStore.renameChat(id, title));
 
 	if (supabase) {
-		if (user) {
-			await supabase.from("chats").update({ title, updated_at: new Date().toISOString() }).eq("id", id).eq("user_id", user.id);
-		}
+		await supabase.from("chats").update({ title, updated_at: new Date().toISOString() }).eq("id", id).eq("user_id", user.id);
 	}
 
 	return Response.json({ title: record.title });
@@ -140,8 +138,9 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
 			{ status: 400 },
 		);
 	}
-	const supabase = await createClient();
-	const user = supabase ? (await supabase.auth.getUser()).data.user : null;
+	const account = await requestAccount();
+	if (account instanceof Response) return account;
+	const { client: supabase, user } = account;
 	const outcome = await emitForAccount(user?.id, () => deleteChatSession(id, mode as ChatDeleteMode));
 	if (!outcome.ok) {
 		return Response.json(
@@ -155,9 +154,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
 	}
 
 	if (supabase) {
-		if (user) {
-			await supabase.from("chats").delete().eq("id", id).eq("user_id", user.id);
-		}
+		await supabase.from("chats").delete().eq("id", id).eq("user_id", user.id);
 	}
 	return Response.json({
 		ok: true,

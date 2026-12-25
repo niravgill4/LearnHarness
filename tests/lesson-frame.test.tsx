@@ -21,19 +21,19 @@ describe("landscapes", () => {
 		assert.equal(landscapeIndexFor("chat_a"), landscapeIndexFor("chat_a"));
 	});
 
-	it("every scene ships its clear clip and its printed stills", () => {
+	it("every scene ships its video and still, full size and small", () => {
 		for (const { id } of LANDSCAPES) {
-			for (const file of [`clear/${id}.mp4`, `clear/${id}.webp`, ...["", "-wide", "-dark", "-wide-dark"].map((kind) => `ascii/${id}${kind}.webp`)]) {
+			for (const file of [`${id}.mp4`, `${id}.webp`, `small/${id}.mp4`, `small/${id}.webp`]) {
 				assert.ok(existsSync(new URL(`../public/landscapes/${file}`, import.meta.url)), file);
 			}
 		}
 	});
 
-	it("a still is decorative and carries both the light and the dark print", () => {
+	it("a thumbnail is decorative and shows the still of its own scene", () => {
 		const html = renderToStaticMarkup(<AsciiThumb scene={0} />);
 		assert.match(html, /aria-hidden="true"/);
-		assert.match(html, /--ascii-still:url\(\/landscapes\/ascii\/rainforest-falls-mist\.webp\)/);
-		assert.match(html, /--ascii-still-dark:url\(\/landscapes\/ascii\/rainforest-falls-mist-dark\.webp\)/);
+		assert.match(html, /--landscape-still:url\(\/landscapes\/small\/rainforest-falls-mist\.webp\)/);
+		assert.doesNotMatch(html, /<video/);
 	});
 });
 
