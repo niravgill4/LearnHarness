@@ -51,6 +51,24 @@ export const SIM_EXAMPLE_FORMULA = `sim({
   tests: [{ set: { shift: 180, amp: 1 }, expect: { "Combined height": 0 }, within: 0.01 }],
 });`;
 
+export const SIM_EXAMPLE_CROSSING = `// Shared by draw, readouts and tests, so it is above sim().
+const units = (c) => c.p.fixed / (c.p.price - 8); // each unit costs 8 to make
+sim({
+  about: "Where sales cover costs. Change the price and watch the crossing move.",
+  view: { x: [0, 220], y: [0, 3000], equal: false, xLabel: "Units sold", yLabel: "Money ($)" },
+  controls: {
+    price: { label: "Price", unit: "$", min: 12, max: 30, value: 20 },
+    fixed: { label: "Fixed cost", unit: "$", min: 100, max: 800, value: 400 },
+  },
+  draw(c) {
+    c.curve((x) => c.p.price * x, { color: "blue", label: "revenue" });
+    c.curve((x) => c.p.fixed + 8 * x, { color: "orange", label: "cost" });
+    c.dot([units(c), c.p.price * units(c)], { size: 8, color: "ink", label: "break-even" });
+  },
+  readouts: { "Break-even units": (c) => units(c), "Money at break-even ($)": (c) => c.p.price * units(c) },
+  tests: [{ set: { price: 18, fixed: 500 }, expect: { "Break-even units": 500 / (18 - 8) } }],
+});`;
+
 export const SIM_GUIDE = `THE SIMULATION ENGINE
 You write one JavaScript call, sim({...}). The engine supplies everything else: canvas, play, pause, reset,
 speed, a time slider, sliders and buttons for the controls, live values, graphs, dark mode, touch, keyboard
@@ -73,7 +91,10 @@ Fields of sim({...}), all optional except draw:
   presets      { "Name": { control: value } }
   setup(c)     returns the starting state. If it reads a control, changing that control restarts the run.
   rates(c)     returns how fast each state value changes per second: the law, not the solution. The engine
-               adds it up accurately. Use this for everything that moves by a law:
+               adds it up accurately. Use this for everything that moves over time by a law, and nothing else.
+               A value that a formula gives straight from the controls (a price, a crossing point, an image
+               distance) does not change with time: compute it in draw and readouts, with no setup, rates or step.
+               rates returns the change per second, never the value itself. The laws:
                  falling           { y: c.s.v, v: -g }
                  with air drag     { y: c.s.v, v: -g - (k / m) * c.s.v * Math.abs(c.s.v) }
                  mass on a spring  { x: c.s.v, v: -(k / m) * c.s.x - (b / m) * c.s.v }
@@ -90,8 +111,14 @@ Fields of sim({...}), all optional except draw:
                [{ title, x: [min, max], xLabel, curves: { "Name": (x, c) => y }, marker: (c) => [x, y] }]
   steps        [{ say: "What to do or notice", set: { control: value } }]  a guided path, 2 to 5 steps
   drag         [{ label, at: (c) => [x, y], move(c, x, y) { c.p.angle = ... } }]  a handle to pull
-  tests        [{ set: { control: value }, after: seconds, expect: { "Label": number }, within: tolerance }]
-               Labels are readout labels without the unit. Work the expected number out by hand from the formula.
+  tests        REQUIRED, at least one. [{ set: { control: value }, after: seconds, expect: { "Label": number } }]
+               Labels are readout labels without the unit. Take the formula from the brief, not from your code,
+               and write the number as arithmetic so that JavaScript works it out: 500 / (18 - 8).
+               If something moves, give after: 2 or more and test a value that a formula gives at that time,
+               such as a period, a total or a position. Never guess a number.
+
+A const made inside one function does not exist in another. Read c.p where you need it, or put a helper
+above sim(): const period = (c) => 2 * Math.PI * Math.sqrt(c.p.length / c.p.gravity);
 
 Shapes, in view units. The last argument is always a style { color, width, fill, dash, opacity, label }:
   c.line(from, to)  c.arrow(from, to)  c.path(points)  c.polygon(points)  c.rect(corner, width, height)
@@ -109,4 +136,7 @@ EXAMPLE, something that moves:
 ${SIM_EXAMPLE_MOTION}
 
 EXAMPLE, a formula over space and time:
-${SIM_EXAMPLE_FORMULA}`;
+${SIM_EXAMPLE_FORMULA}
+
+EXAMPLE, values fixed by a formula, nothing moves:
+${SIM_EXAMPLE_CROSSING}`;

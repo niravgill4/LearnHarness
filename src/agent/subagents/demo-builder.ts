@@ -10,7 +10,7 @@ import type { SimReport } from "../../sim-kit/check.ts";
 import { getHeadless, type DemoRunResult, type HeadlessApi } from "./headless.ts";
 import { healToolRecord } from "../tools/heal.ts";
 import { checkSimCode } from "./sim-check.ts";
-import { cleanHtml, cleanSimCode, draftFromText, type Draft } from "./demo-draft.ts";
+import { cleanHtml, cleanSimCode, draftFromText, shareConstants, type Draft } from "./demo-draft.ts";
 import { SIM_GUIDE } from "./sim-guide.ts";
 
 /**
@@ -73,7 +73,7 @@ const PAGE_RULES = `FREE PAGES (write_demo), only when the engine cannot show it
 
 const TOOL_RULES = `HOW TO WORK
 1. Call write_sim with the script. It is checked at once: every control is moved to its limits, the run is
-   played, the drawing is inspected and your tests are run.
+   played, the drawing is inspected and your tests are run. A script without a test does not pass.
 2. If it reports problems, fix them with edit_demo (small changes) or write_sim (the whole script again).
 3. When it says PASSED, you are done. Finish with one or two sentences for the teacher: what it shows and
    what to try. Never paste the code in your reply.`;
@@ -93,6 +93,8 @@ interface BuilderState {
 	/** Free pages need a browser. Null when there is one. */
 	noBrowser: string | null;
 	attempts: number;
+	/** A simulation failed its checks, so a free page must assert its result too. */
+	refused: boolean;
 }
 
 const PROBE_NEEDED = "Behavioral probe did not return true. Fix the simulation or assertion and rerun.";
@@ -110,9 +112,17 @@ async function prove(state: BuilderState, headless: HeadlessApi, title: string, 
 		return reply;
 	};
 	if (draft.kind === "sim") {
-		const report = await checkSimCode(draft.code, { requireTest: strict });
-		if (!report.ok) { const list = report.problems.map((p) => `- ${p}`).join("\n"); return settle(report.problems.join("\n"), `FAILED:\n${list}\nFix these and send it again.`); }
-		const html = simDocument(title, `${report.fit ? `simView(${JSON.stringify(report.fit)});\n` : ""}${draft.code}`);
+		// Every simulation needs a worked value: a script that only runs may still teach the wrong thing.
+		let code = draft.code;
+		let report = await checkSimCode(code, { requireTest: true });
+		for (let i = 0; i < 3 && !report.ok; i++) {
+			const next = shareConstants(code, report.problems);
+			if (!next) break;
+			code = next; state.draft = { kind: "sim", code };
+			report = await checkSimCode(code, { requireTest: true });
+		}
+		if (!report.ok) { state.refused = true; const list = report.problems.map((p) => `- ${p}`).join("\n"); return settle(report.problems.join("\n"), `FAILED:\n${list}\nFix these and send it again.`); }
+		const html = simDocument(title, `${report.fit ? `simView(${JSON.stringify(report.fit)});\n` : ""}${code}`);
 		// The sandbox proved the script; the browser, where there is one, proves the page around it.
 		if (!state.noBrowser) {
 			let run: DemoRunResult | null = null;
@@ -124,7 +134,7 @@ async function prove(state: BuilderState, headless: HeadlessApi, title: string, 
 	}
 	if (state.noBrowser) return settle(state.noBrowser, `FAILED: free pages can't be checked here (${state.noBrowser}). Build it with write_sim instead.`);
 	let result = await headless.runDemo(buildDemoSrcDoc(draft.html), { ...(probe ? { probe } : {}), exercise: true });
-	if (strict && (!probe || result.probeResult !== true)) result = { ...result, ok: false, pageErrors: [...result.pageErrors, probe ? PROBE_NEEDED : "This simulation requires a behavioral probe: call run_demo with a probe that changes a control and is true only when the expected result is right."] };
+	if ((strict || state.refused) && (!probe || result.probeResult !== true)) result = { ...result, ok: false, pageErrors: [...result.pageErrors, probe ? PROBE_NEEDED : "This simulation requires a behavioral probe: call run_demo with a probe that changes a control and is true only when the expected result is right."] };
 	if (probe) state.behaviorProbe = probe;
 	if (result.ok) state.passed = { html: draft.html };
 	return settle(result.ok ? null : [...result.pageErrors, ...result.consoleErrors, ...result.failedRequests].join("\n") || "failed", formatRunResult(result));
@@ -176,7 +186,7 @@ export function createDemoBuilderTools(
 				const count = find ? text.split(find).length - 1 : 0;
 				if (count !== 1) return `ERROR: "find" occurs ${count} times. Copy a longer, exact piece of the current version, or send the whole version again.`;
 				const next = text.replace(find, () => replace);
-				state.draft = state.draft.kind === "sim" ? { kind: "sim", code: next } : { kind: "html", html: next };
+				state.draft = state.draft.kind === "sim" ? { kind: "sim", code: cleanSimCode(next) } : { kind: "html", html: next };
 				return check(state.behaviorProbe);
 			}),
 		},
@@ -260,7 +270,7 @@ export async function runDemoBuilder(input: DemoBuilderInput, opts: DemoBuilderO
 	const title = input.title.trim() || "Interactive demo";
 	const brief = input.brief.trim() || title;
 	const strict = opts.requireBehaviorProbe ?? false;
-	const state: BuilderState = { draft: null, problems: null, passed: null, repeats: 0, noBrowser: headless.unavailableReason(), attempts: 0 };
+	const state: BuilderState = { draft: null, problems: null, passed: null, repeats: 0, noBrowser: headless.unavailableReason(), attempts: 0, refused: false };
 	const fail = (reason: string): DemoResult => ({ title, html: "", tested: true, notes: `FAILED: ${reason}` });
 
 	const task = [
@@ -294,7 +304,7 @@ export async function runDemoBuilder(input: DemoBuilderInput, opts: DemoBuilderO
 
 	// ── 2. as plain text ────────────────────────────────────────────────────
 	const inspect = async (text: string): Promise<boolean> => {
-		const draft = draftFromText(text, !state.noBrowser && !strict);
+		const draft = draftFromText(text, !state.noBrowser && !strict && !state.refused);
 		if (!draft) return false;
 		state.draft = draft;
 		try { await prove(state, headless, title, strict, undefined, opts.onActivity); } catch (err) { state.problems = messageOf(err); }

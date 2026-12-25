@@ -110,7 +110,7 @@ export function createPen(shapes: Shape[], range: () => { x: Vec; y: Vec }, trai
 			const s = styleOf(o) as Style & { from?: number; to?: number; under?: boolean }; const { x, y } = range(); const from = s.from ?? x[0]!, to = s.to ?? x[1]!; const n = 240;
 			let run: Vec[] = []; const flush = () => { if (run.length > 1) { if (s.under) path("curve", [[run[0]![0]!, 0], ...run, [run.at(-1)![0]!, 0]], { color: s.color, opacity: 0.18 * (s.opacity ?? 1) }, true, true); path("curve", run, { ...s, fill: false }, false, false); for (const q of [shapes.at(-1), s.under ? shapes.at(-2) : undefined]) if (q?.kind === "path") q.free = true; } run = []; };
 			const limit = (y[1]! - y[0]!) * 20; let last: Vec | undefined; let defined = 0;
-			for (let i = 0; i <= n; i++) { const X = from + (to - from) * i / n; const Y = f(X); if (isNum(Y) && Number.isFinite(Y)) { defined++; if (Math.abs(Y) < Math.abs(y[1]!) + Math.abs(y[0]!) + limit) { run.push([X, Y]); last = [X, Y]; } else flush(); } else flush(); }
+			for (let i = 0; i <= n; i++) { const X = from + (to - from) * i / n; let Y: unknown; try { Y = f(X); } catch (e) { throw f.length > 1 ? new Error("curve(): the function gets only x. Use c from draw(c) directly: c.curve((x) => ...)") : e; } if (Y && typeof Y === "object") throw new Error("curve(): the function must return one number y for each x. For a path of points use c.path(points)."); if (isNum(Y) && Number.isFinite(Y)) { defined++; if (Math.abs(Y) < Math.abs(y[1]!) + Math.abs(y[0]!) + limit) { run.push([X, Y]); last = [X, Y]; } else flush(); } else flush(); }
 			flush(); if (!defined) throw new Error("curve(): the function returned no finite number anywhere between " + from + " and " + to);
 			if (last) label(s, last);
 		},

@@ -2,7 +2,7 @@
  * The page side of the simulation engine: canvas, transport, controls,
  * readouts, graphs and guided steps. The author's script never touches it.
  */
-import { Sim, format, SERIES, type Control, type Drag, type Graph, type Value } from "./model.ts";
+import { Sim, format, SERIES, type Control, type Drag, type Graph, type Value, share } from "./model.ts";
 import type { Shape, Vec } from "./shapes.ts";
 import { checkSim } from "./check.ts";
 
@@ -246,3 +246,4 @@ let used = false, widened: Record<string, unknown> | null = null;
 	if (widened && raw && typeof raw === "object") raw = { ...raw, view: { ...(raw as any).view, ...widened } };
 	const start = () => mount(raw); if (document.readyState === "loading" && !document.body) addEventListener("DOMContentLoaded", start); else start();
 };
+(window as any).sim.shared = share;

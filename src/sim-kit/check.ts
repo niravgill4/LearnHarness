@@ -81,11 +81,15 @@ export function checkSim(raw: unknown, options: { requireTest?: boolean; beat?: 
 		if (!run(x, test.after, 4000)) { add(`Test ${i + 1} is too slow: ${test.after} s of simulated time did not finish. Use fewer objects or a larger dt.`); return; }
 		beat(); x.frame(); let good = true;
 		for (const [label, want] of Object.entries(test.expect)) {
-			const got = x.value(spec.readouts.find((r) => r.label === label)!); const ok = typeof want === "number" ? typeof got === "number" && Math.abs(got - want) <= (test.within ?? Math.max(Math.abs(want) * 0.02, 1e-6)) : got === want || String(got) === String(want);
+			// A tolerance wider than a tenth of the answer would let a wrong formula through.
+			const got = x.value(spec.readouts.find((r) => r.label === label)!); const ok = typeof want === "number" ? typeof got === "number" && Math.abs(got - want) <= Math.min(test.within ?? Math.max(Math.abs(want) * 0.02, 1e-6), Math.abs(want) * 0.1 || 0.1) : got === want || String(got) === String(want);
 			if (!ok) { good = false; add(`Test ${i + 1} failed: with ${JSON.stringify(test.set)} after ${round(x.t)} s, "${label}" was ${typeof got === "number" ? round(got) : got}, expected ${want}. Work out which one is right, then fix the formula or the test.`); }
 		}
 		if (good) report.tests.passed++;
 	}));
-	if (options.requireTest && !spec.tests.length) add("Add tests with a value you worked out by hand: tests: [{ set: { angle: 45 }, after: 2, expect: { \"Range\": 40.8 }, within: 0.5 }]");
+	// Passing without a worked value only proves that a script runs, not that it is right.
+	if (options.requireTest && !spec.tests.length) add(`Add a test, so that the science can be checked: tests: [{ set: { control: value }, ${spec.rates || spec.step ? "after: 2, " : ""}expect: { "Readout label": 500 / (18 - 8) } }]. Take the formula from the brief, not from your code, and write the number as arithmetic.${spec.readouts.length ? "" : " First add a readout for the value the brief asks about."}`);
+	// A value that should stand still but drifts is only visible later on.
+	else if (options.requireTest && (spec.rates || spec.step) && !spec.tests.some((t) => t.after >= 1)) add("Something moves, so add after: 2 to a test, with a value that a formula from the brief gives at that time, such as a period, a total or a position. A value that must not change is a good one.");
 	report.ok = problems.length === 0; return report;
 }

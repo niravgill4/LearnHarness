@@ -5,10 +5,10 @@ import { describe, it } from "node:test";
 import { createFauxCore, fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "@earendil-works/pi-ai";
 import type { PiEngine } from "../src/agent/models.ts";
 import { runDemoBuilder } from "../src/agent/subagents/demo-builder.ts";
-import { cleanSimCode, draftFromText } from "../src/agent/subagents/demo-draft.ts";
+import { cleanSimCode, draftFromText, shareConstants } from "../src/agent/subagents/demo-draft.ts";
 import type { HeadlessApi } from "../src/agent/subagents/headless.ts";
 import { checkSimCode } from "../src/agent/subagents/sim-check.ts";
-import { SIM_EXAMPLE_FORMULA, SIM_EXAMPLE_MOTION } from "../src/agent/subagents/sim-guide.ts";
+import { SIM_EXAMPLE_CROSSING, SIM_EXAMPLE_FORMULA, SIM_EXAMPLE_MOTION } from "../src/agent/subagents/sim-guide.ts";
 import { buildDemoSrcDoc, downloadableDemo, isSimDocument, simCode, simDocument } from "../src/core/demo-document.ts";
 import { format, Sim } from "../src/sim-kit/model.ts";
 
@@ -19,7 +19,7 @@ describe("simulation checks (script sandbox, no browser)", () => {
 		const run = spawnSync(process.execPath, ["scripts/build-sim-kit.mjs", "--check"], { encoding: "utf8" });
 		assert.equal(run.status, 0, run.stderr);
 	});
-	for (const [name, code] of Object.entries({ motion: SIM_EXAMPLE_MOTION, formula: SIM_EXAMPLE_FORMULA })) it(`passes the ${name} example that models are shown`, async () => {
+	for (const [name, code] of Object.entries({ motion: SIM_EXAMPLE_MOTION, formula: SIM_EXAMPLE_FORMULA, crossing: SIM_EXAMPLE_CROSSING })) it(`passes the ${name} example that models are shown`, async () => {
 		const report = await checkSimCode(code, { requireTest: true });
 		assert.deepEqual(report.problems, []);
 		assert.equal(report.tests.passed, 1);
@@ -69,7 +69,33 @@ describe("simulation checks (script sandbox, no browser)", () => {
 			["sim({ controls: { a: { min: 1, max: 3 } }, readouts: { Twice: (c) => c.p.a * 3 }, draw(c) { c.dot([c.p.a, 0]) }, tests: [{ set: { a: 2 }, expect: { Twice: 4 } }] })", /Test 1 failed.*"Twice" was 6, expected 4/],
 		];
 		for (const [code, expected] of cases) assert.match(await problems(code), expected, code);
-		assert.match(await problems("sim({ draw(c) { c.dot([1, 1]) } })", true), /Add tests/);
+		assert.match(await problems("sim({ draw(c) { c.dot([1, 1]) } })", true), /Add a test.*First add a readout/s);
+	});
+	it("catches a value that drifts, which a check at the start would miss", async () => {
+		// Written by a 7B model: a crossing point treated as something that moves.
+		const market = (test: string) => `sim({ controls: { a: { min: 60, max: 140, value: 80 } }, setup: () => ({ q: 0 }), rates: (c) => ({ q: (c.p.a - 10) / 2 }), view: { x: [0, 2000], y: [0, 1] }, draw(c) { c.dot([c.s.q, 0]) }, readouts: { Quantity: (c) => c.s.q }, tests: [${test}] });`;
+		assert.match(await problems(market('{ set: { a: 100 }, expect: { Quantity: 0 } }'), true), /add after: 2/);
+		assert.match(await problems(market('{ set: { a: 100 }, after: 2, expect: { Quantity: (100 - 10) / 2 } }'), true), /Test 1 failed.*was 90, expected 45/);
+	});
+	it("does not let a wide tolerance pass a wrong answer", async () => {
+		assert.match(await problems("sim({ draw(c) { c.dot([1, 1]) }, readouts: { Price: () => 100 }, tests: [{ expect: { Price: 55 }, within: 60 }] })"), /Test 1 failed/);
+		assert.match(await problems("sim({ draw(c) { c.dot([1, 1]) }, readouts: { Price: () => 100 }, tests: [{ expect: {} }] })"), /expects nothing/);
+	});
+	it("shares a constant of the controls that was declared inside one function", async () => {
+		const code = `sim({ controls: { length: { min: 1, max: 3, value: 1 }, gravity: { min: 5, max: 15, value: 10 } }, setup(c) { const L = c.p.length; const g = c.p.gravity; return { angle: 0.5, w: 0 }; }, rates(c) { return { angle: c.s.w, w: -(g / L) * Math.sin(c.s.angle) }; }, draw(c) { c.dot([Math.sin(c.s.angle), -Math.cos(c.s.angle)]) }, readouts: { Period: (c) => 2 * Math.PI * Math.sqrt(L / g) }, tests: [{ set: { length: 2, gravity: 8 }, after: 2, expect: { Period: 2 * Math.PI * Math.sqrt(2 / 8) } }] });`;
+		const before = (await checkSimCode(code, { requireTest: true })).problems;
+		assert.ok(before.length);
+		let next = code;
+		for (let i = 0; i < 3; i++) next = shareConstants(next, (await checkSimCode(next, { requireTest: true })).problems) ?? next;
+		assert.match(next, /^sim\.shared\(/);
+		assert.deepEqual((await checkSimCode(next, { requireTest: true })).problems, []);
+	});
+	it("does not share a value that changes during the run", () => {
+		const missing = ["in rates: 'angle' is not defined"];
+		assert.equal(shareConstants("sim({ setup(c) { const angle = c.p.start; return { angle, w: 0 }; }, rates: (c) => ({ w: -angle }) })", missing), null);
+		assert.equal(shareConstants("sim({ setup(c) { const angle = c.p.start; }, draw(c) { const angle = c.s.angle; }, rates: (c) => ({ w: -angle }) })", missing), null);
+		assert.equal(shareConstants("sim({ step(c) { let angle = c.p.start; angle += 1; }, rates: (c) => ({ w: -angle }) })", missing), null);
+		assert.equal(shareConstants("sim({ setup(c) { const angle = c.random(); }, rates: (c) => ({ w: -angle }) })", missing), null);
 	});
 	it("widens a view that cuts the drawing off, and refuses one that is far off", async () => {
 		const swing = (x: string) => `sim({ view: { x: ${x}, y: [-1, 1] }, draw(c) { c.dot([2 * Math.sin(c.t), 0]) } })`;
@@ -146,6 +172,11 @@ describe("finding the demo in a reply", () => {
 		assert.equal(draft?.kind, "sim");
 		assert.equal(await problems((draft as { code: string }).code), "");
 	});
+	it("repairs a stray comma and the tool's name used as the function", async () => {
+		const draft = draftFromText("```js\nwrite_sim({\n  view: { x: [0, 2], y: [0, 2] },\n  , draw(c) { c.dot([1, 1]); },\n});\n```");
+		assert.equal(await problems((draft as { code: string }).code), "");
+		assert.match(cleanSimCode("write_sim({ draw(c) { c.dot([1, 1]); } });"), /^sim\(\{/);
+	});
 	it("leaves plain words and working code alone", () => {
 		assert.equal(draftFromText("I cannot build this."), null);
 		assert.equal(cleanSimCode(`const g = 9.81;\n${call}\nfunction later() {}`), `const g = 9.81;\n${call}\nfunction later() {}`);
@@ -154,8 +185,8 @@ describe("finding the demo in a reply", () => {
 
 describe("building with any model", () => {
 	const none: HeadlessApi = { available: () => false, unavailableReason: () => "no browser", runDemo: async () => { throw new Error("no browser"); }, renderSvg: async () => { throw new Error("no"); }, renderPdfPages: async () => [] };
-	const GOOD = "sim({ controls: { a: { min: 1, max: 3 } }, draw(c) { c.dot([c.p.a, 1]); } });";
-	const BAD = "sim({ draw(c) { c.dot([c.s.nope, 1]); } });";
+	const GOOD = "sim({ controls: { a: { min: 1, max: 3 } }, draw(c) { c.dot([c.p.a, 1]); }, readouts: { Twice: (c) => c.p.a * 2 }, tests: [{ set: { a: 2 }, expect: { Twice: 2 * 2 } }] });";
+	const BAD = "sim({ draw(c) { c.dot([c.s.nope, 1]); }, readouts: { One: () => 1 }, tests: [{ expect: { One: 1 } }] });";
 	const tool = (toolName: string, args: Record<string, unknown>, id: string) => fauxAssistantMessage([fauxToolCall(toolName, args as never, { id })], { stopReason: "toolUse" });
 	function engine(steps: FauxResponseStep[], onCall?: (context: any) => void): PiEngine {
 		const faux = createFauxCore({ tokenSize: { min: 64, max: 64 } });

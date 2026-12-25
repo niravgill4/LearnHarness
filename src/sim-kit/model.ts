@@ -90,6 +90,7 @@ export function readSpec(raw: any): Spec {
 	const tests = (raw.tests ?? raw.checks ?? []).map((t: any, i: number): Test => {
 		if (!t || typeof t.expect !== "object") throw new Error(`Test ${i + 1} needs expect: { set: { angle: 45 }, after: 2, expect: { "Range": 40.8 }, within: 0.5 }`);
 		const expect: Test["expect"] = {};
+		if (!Object.keys(t.expect).length) throw new Error(`Test ${i + 1} expects nothing: expect: { "Readout label": number }`);
 		for (const [k, v] of Object.entries(t.expect)) {
 			const r = readouts.find((x) => x.label.toLowerCase() === withUnit(k)[0].toLowerCase());
 			if (!r) throw new Error(`Test ${i + 1} expects "${k}", but there is no readout with that name. Readouts: ${readouts.map((x) => x.label).join(", ") || "none"}`);
@@ -111,6 +112,23 @@ export function readSpec(raw: any): Spec {
 		until: fnOr("until", raw.until), duration: finite(raw.duration) && raw.duration > 0 ? raw.duration : undefined,
 		dt: finite(raw.dt) && raw.dt > 0 ? Math.min(raw.dt, 0.1) : 1 / 120, autoplay: raw.autoplay !== false, speed: finite(raw.speed) && raw.speed > 0 ? raw.speed : 1,
 	};
+}
+
+/**
+ * Values a script shares between its functions: sim.shared({ g: (c) => c.p.gravity }).
+ * The builder adds this when a script declares a constant inside one function and
+ * uses it in another. Each name reads the simulation that is running now.
+ */
+const shared = new Map<string, Fn>();
+let owner: Sim | undefined;
+export function share(values: Record<string, Fn>): void {
+	for (const [name, f] of Object.entries(values)) shared.set(name, f);
+	owner = undefined;
+}
+function lend(sim: Sim, ctx: Ctx): void {
+	if (owner === sim) return;
+	owner = sim;
+	for (const [name, f] of shared) Object.defineProperty(globalThis, name, { configurable: true, get: () => f(ctx) });
 }
 
 const randomFrom = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let r = Math.imul(seed ^ (seed >>> 15), 1 | seed); r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r; return ((r ^ (r >>> 14)) >>> 0) / 4294967296; };
@@ -191,6 +209,7 @@ export class Sim {
 	}
 	private call<T>(where: string, f: () => T): T {
 		const native = Math.random; Math.random = this.ctx.random;
+		if (shared.size) lend(this, this.ctx);
 		try { return f(); }
 		catch (error) { const e = error as Error; if (e && typeof e === "object" && !(e as any).simWhere) { try { (e as any).simWhere = where; e.message = `in ${where}: ${e.message}${/not defined/.test(e.message) ? ". A const made inside setup, rates or draw exists only there: use c.p or c.s, or define it above the sim() call" : ""}${this.misses ? place(e) : ""}`; } catch { /* frozen error */ } } throw e; }
 		finally { Math.random = native; }
