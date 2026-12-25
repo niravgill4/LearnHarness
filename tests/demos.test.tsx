@@ -718,6 +718,58 @@ describe("demo builder (fake model + fake headless)", () => {
 
 const SVG_1 = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100"><line x1="10" y1="50" x2="290" y2="50"/></svg>';
 
+describe("the builder looks at its finished demo", () => {
+	const png = () => createCanvas(4, 4).toBuffer("image/png");
+	const write = (id: string, html: string) => ({ toolCalls: [{ toolCallId: id, toolName: "write_demo", input: { html } }] });
+	const FIXED = GOOD_HTML.replace("step", "tick");
+	/** A builder that writes GOOD_HTML, then answers each look with the given turns. */
+	const run = async (after: Parameters<typeof scriptedModel>[0], opts: { input?: ("text" | "image")[]; screenshot?: () => Promise<Buffer[]>; brokenWhenIncludes?: string } = {}) => {
+		const model = scriptedModel([write("w1", GOOD_HTML), { text: "Drag the slider." }, ...after]);
+		const seen: number[] = [], shown: string[] = [];
+		const engine: PiEngine = {
+			model: { ...model.model, provider: "claude-code", input: opts.input ?? ["text", "image"] },
+			streamFn: (m, context, options) => {
+				seen.push(context.messages.flatMap((message): { type: string }[] => Array.isArray(message.content) ? message.content : []).filter((part) => part.type === "image").length);
+				return model.streamFn(m, context, options);
+			},
+		};
+		const headless = { ...fakeHeadless(opts), screenshotDemo: async (html: string) => { shown.push(html); return opts.screenshot ? opts.screenshot() : [png(), png()]; } };
+		const result = await runDemoBuilder({ title: "T", brief: "b" }, { engine, headless });
+		return { result, seen, shown };
+	};
+
+	it("keeps a demo that looks clear, after showing the model both pictures", async () => {
+		const { result, seen, shown } = await run([{ text: "Looks clear." }]);
+		assert.equal(result.html, GOOD_HTML);
+		assert.equal(result.notes, "Drag the slider.", "the notes are not replaced by the verdict on the picture");
+		assert.deepEqual(shown, [buildDemoSrcDoc(GOOD_HTML)], "it is shown the document the learner gets");
+		assert.deepEqual(seen, [0, 0, 2]);
+	});
+
+	it("delivers a fix that passes the checks, and looks at it once more", async () => {
+		const { result, shown } = await run([write("w2", FIXED), { text: "Looks clear." }]);
+		assert.equal(result.html, FIXED);
+		assert.deepEqual(shown, [buildDemoSrcDoc(GOOD_HTML), buildDemoSrcDoc(FIXED)]);
+	});
+
+	it("keeps the demo that passed when the fix breaks it", async () => {
+		const { result } = await run([write("w2", BROKEN_HTML), { text: "Fixed it." }], { brokenWhenIncludes: "BROKEN" });
+		assert.equal(result.html, GOOD_HTML);
+	});
+
+	it("keeps the demo when no picture can be taken", async () => {
+		const { result, seen } = await run([], { screenshot: async () => { throw new Error("screenshot timed out"); } });
+		assert.equal(result.html, GOOD_HTML);
+		assert.deepEqual(seen, [0, 0]);
+	});
+
+	it("does not show pictures to a model that can't see them", async () => {
+		const { result, shown } = await run([], { input: ["text"] });
+		assert.equal(result.html, GOOD_HTML);
+		assert.deepEqual(shown, []);
+	});
+});
+
 describe("visual maker (fake model + fake headless)", () => {
 	it("native rendering repairs do not rewrite the figure delivered by the model loop", async () => {
 		const svg = '<svg width="80" height="40"><rect width="80" height="40" fill="red"/><text x="2" y="20">A&nbsp;B</text></svg>';

@@ -1,15 +1,15 @@
 import { Type } from "typebox";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-import type { AssistantMessage, Usage } from "@earendil-works/pi-ai";
+import type { AssistantMessage, ImageContent, Usage } from "@earendil-works/pi-ai";
 import { serverExecute } from "../tool-execute.ts";
 import type { PiEngine } from "../models.ts";
-import { runSubagent } from "./pi-run.ts";
+import { runSubagent, subagentEngine } from "./pi-run.ts";
 import type { DemoResult } from "../../core/contracts.ts";
 import { buildDemoSrcDoc, simDocument } from "../../core/demo-document.ts";
 import type { SimReport } from "../../sim-kit/check.ts";
 import { getHeadless, type DemoRunResult, type HeadlessApi } from "./headless.ts";
 import { healToolRecord } from "../tools/heal.ts";
-import { proveSim } from "../../../lib/isolated-parse.ts";
+import { proveSim, resizePhoto } from "../../../lib/isolated-parse.ts";
 import { cleanHtml, cleanSimCode, draftFromText, shareConstants, type Draft } from "./demo-draft.ts";
 import { SIM_GUIDE } from "./sim-guide.ts";
 
@@ -28,6 +28,9 @@ import { SIM_GUIDE } from "./sim-guide.ts";
  *     It is proved in a browser, so it is offered only where there is one.
  *   - Models that call tools use the tools below. Models that can't, or that
  *     fail with them, are asked for the script as plain text instead.
+ *
+ * A model that can see is then shown pictures of its demo in the learner's
+ * frame and may fix what looks wrong, see lookAndFix.
  *
  * The last version that passed is what the learner gets, so a later edit that
  * breaks something can't lose it. When nothing passed, the result is
@@ -100,12 +103,42 @@ const TOOL_RULES = `HOW TO WORK
 const TEXT_RULES = `HOW TO ANSWER
 Reply with the complete script in one \`\`\`js code block that contains one sim({...}) call. No other code, no HTML.`;
 
+const LOOK_RULES = `YOU ARE LOOKING AT YOUR FINISHED DEMO
+It passed the automatic checks, but those can't judge what it looks like. The first picture shows it in the learner's
+frame as it opens. The second shows it after the controls were moved and it was started. Look for what would confuse
+the learner:
+- words on top of other words, lines or shapes, or words cut off at an edge
+- something that can't be seen, such as white on white
+- a label beside the wrong thing, or labels swapped, such as "higher" and "lower" at the wrong ends of an axis
+- a drawing that is tiny in its space, or pushed out of view
+- words or numbers that contradict what is drawn
+If you see none of these, answer "Looks clear." and change nothing.
+Fix only what you see is wrong. Don't redesign it, and don't change what it teaches.`;
+
+const LOOK_WITH_TOOLS = `To fix something, use edit_demo, or send the whole version again. It is checked again at once.`;
+const LOOK_AS_TEXT = `To fix something, reply with the complete corrected version in one code block.`;
+
+/** How often a demo is shown to its author: once, and once more to see a fix. */
+const MAX_LOOKS = 2;
+/** A look that takes longer than this is dropped, and the demo goes out as it is. */
+const LOOK_TIMEOUT_MS = 4 * 60_000;
+
+interface PassedDemo {
+	html: string;
+	report?: SimReport;
+	/** What the author wrote, and the test it passed with, so it can be changed again. */
+	draft: Draft;
+	probe?: string;
+}
+
 interface BuilderState {
 	draft: Draft | null;
 	/** What the last check of `draft` found. Empty means it passed. */
 	problems: string | null;
 	/** The newest version that passed every check. */
-	passed: { html: string; report?: SimReport } | null;
+	passed: PassedDemo | null;
+	/** The author is changing a demo that already passed, so its test still applies. */
+	looking?: boolean;
 	/** How many times in a row the last mistake came back. */
 	repeats: number;
 	behaviorProbe?: string;
@@ -168,17 +201,17 @@ async function prove(state: BuilderState, headless: HeadlessApi, title: string, 
 			try { run = await headless.runDemo(buildDemoSrcDoc(html), { settleMs: 700 }); } catch { /* a browser that can't start doesn't undo the proof */ }
 			if (run && !run.ok) return settle([...run.pageErrors, ...run.consoleErrors].join("\n"), formatRunResult(run));
 		}
-		state.passed = { html, report };
+		state.passed = { html, report, draft: state.draft! };
 		return settle(null, `PASSED. ${report.controls.length} controls work${report.tests.total ? `, ${report.tests.passed} of ${report.tests.total} tests are right` : ""}. Finish with your notes for the teacher.`);
 	}
 	if (state.noBrowser) return settle(state.noBrowser, `FAILED: free pages can't be checked here (${state.noBrowser}). Build it with write_sim instead.`);
 	// Leaving the test out of the next version doesn't make the page right.
-	if (!probe && state.probeSaidNo) probe = state.behaviorProbe;
+	if (!probe && (state.probeSaidNo || state.looking)) probe = state.behaviorProbe;
 	let result = await headless.runDemo(buildDemoSrcDoc(draft.html), { ...(probe ? { probe } : {}), exercise: true });
 	if (probe) state.probeSaidNo = result.probeResult === false;
 	if (state.probeSaidNo || ((strict || state.refused) && (!probe || result.probeResult !== true))) result = { ...result, ok: false, pageErrors: [...result.pageErrors, probe ? PROBE_NEEDED : "This simulation requires a behavioral probe: call run_demo with a probe that changes a control and is true only when the expected result is right."] };
 	if (probe) state.behaviorProbe = probe;
-	if (result.ok) state.passed = { html: draft.html };
+	if (result.ok) state.passed = { html: draft.html, draft, ...(probe ? { probe } : {}) };
 	return settle(result.ok ? null : [...result.consoleErrors, ...result.failedRequests, ...result.pageErrors].join("\n") || "failed", formatRunResult(result));
 }
 
@@ -303,6 +336,72 @@ function notesFor(text: string, report?: SimReport): string | undefined {
 	return [words, facts].filter(Boolean).join("\n") || undefined;
 }
 
+/** The demo as the learner first sees it and after trying it. Empty when this model or server can't do that. */
+async function picturesOf(html: string, headless: HeadlessApi, engine: PiEngine): Promise<ImageContent[]> {
+	if (!engine.model.input?.includes("image") || !headless.screenshotDemo) return [];
+	const pictures: ImageContent[] = [];
+	for (const png of await headless.screenshotDemo(buildDemoSrcDoc(html))) {
+		const fitted = await resizePhoto(png, "image/png", engine.model.inputLimits?.images?.resize, true);
+		if (fitted) pictures.push({ type: "image", data: fitted.data, mimeType: fitted.mimeType });
+	}
+	return pictures;
+}
+
+/**
+ * The checks can't judge a picture, so the author looks at it and may fix what
+ * is wrong. A fix counts only if it passes the same checks, and nothing here can
+ * lose the demo that already passed.
+ */
+async function lookAndFix(
+	state: BuilderState,
+	headless: HeadlessApi,
+	title: string,
+	task: string,
+	viaTools: boolean,
+	strict: boolean,
+	common: { role: "demoBuilder"; engine?: PiEngine; onUsage: (usage: Usage) => void; chatId?: string },
+	opts: DemoBuilderOptions,
+): Promise<void> {
+	if (state.noBrowser) return;
+	const limit = AbortSignal.timeout(LOOK_TIMEOUT_MS);
+	const signal = opts.abortSignal ? AbortSignal.any([opts.abortSignal, limit]) : limit;
+	try {
+		const engine = subagentEngine(common.role, common.engine);
+		for (let look = 0; look < MAX_LOOKS; look++) {
+			const shown = state.passed!;
+			const pictures = await picturesOf(shown.html, headless, engine);
+			if (!pictures.length || signal.aborted) return;
+			opts.onActivity?.("looking at the finished picture");
+			const sim = shown.draft.kind === "sim";
+			// Start from what passed, not from a later attempt that didn't.
+			Object.assign(state, { looking: true, draft: shown.draft, behaviorProbe: shown.probe, problems: null, repeats: 0, probeSaidNo: false });
+			const code = shown.draft.kind === "sim" ? `\`\`\`js\n${shown.draft.code}\n\`\`\`` : `\`\`\`html\n${shown.draft.html}\n\`\`\``;
+			const content = [{ type: "text" as const, text: `${task}\n\nThis is your demo:\n${code}\n\nAnd this is how it looks.` }, ...pictures];
+			const all = viaTools ? createDemoBuilderTools(state, headless, title, opts.onActivity, strict, signal) : {};
+			const tools = [sim ? all.write_sim : all.write_demo, all.edit_demo].filter((tool) => tool !== undefined);
+			const result = await runSubagent(tools, {
+				...common,
+				abortSignal: signal,
+				systemPrompt: [ROLE, LOOK_RULES, viaTools ? LOOK_WITH_TOOLS : LOOK_AS_TEXT, ...(sim ? [SIM_FORMAT, SIM_GUIDE] : [PAGE_RULES])].join("\n\n"),
+				messages: [{ role: "user", content, timestamp: Date.now() }],
+				maxTurns: viaTools ? 4 : 1,
+				onToolStart: (toolName) => opts.onActivity?.(toolName),
+				shouldStop: () => state.passed !== shown || state.repeats >= 2,
+			});
+			if (!viaTools) {
+				const draft = draftFromText(result.text, !sim);
+				if (draft && draft.kind === shown.draft.kind) {
+					state.draft = draft;
+					await prove(state, headless, title, strict, undefined, opts.onActivity, signal);
+				}
+			}
+			if (state.passed === shown) return;
+		}
+	} catch {
+		// An endpoint that rejects pictures, a slow model, a browser that fails: the passed demo stands.
+	}
+}
+
 /** Problems with the account or the service: another way of asking changes nothing. */
 function isHopeless(message: string): boolean {
 	return /\b(?:401|402|403|429)\b|api key|unauthori[sz]ed|authenticat|credential|quota|billing|credit|insufficient|rate.?limit|no configured model|catalog has no model|unavailable model/i.test(message) && !/\btools?\b|function.?call/i.test(message);
@@ -345,7 +444,13 @@ export async function runDemoBuilder(input: DemoBuilderInput, opts: DemoBuilderO
 		trouble = messageOf(err);
 		if (!state.passed && isHopeless(trouble)) return fail(`the builder crashed — ${trouble}`);
 	}
-	if (state.passed) return { title, html: state.passed.html, tested: true, notes: notesFor(words, state.passed.report) };
+	const deliver = async (viaTools: boolean): Promise<DemoResult> => {
+		await lookAndFix(state, headless, title, task, viaTools, strict, common, opts);
+		if (opts.abortSignal?.aborted) return fail("the builder was stopped");
+		const { html, report } = state.passed!;
+		return { title, html, tested: true, notes: notesFor(words, report) };
+	};
+	if (state.passed) return deliver(true);
 
 	// ── 2. as plain text ────────────────────────────────────────────────────
 	const inspect = async (text: string): Promise<boolean> => {
@@ -381,8 +486,7 @@ export async function runDemoBuilder(input: DemoBuilderInput, opts: DemoBuilderO
 			if (isHopeless(trouble) || round > 0) break;
 		}
 	}
-	const passed = state.passed as BuilderState["passed"];
-	if (passed) return { title, html: passed.html, tested: true, notes: notesFor(words, passed.report) };
+	if (state.passed) return deliver(false);
 	if (state.draft) return fail(`the demo never passed its checks after ${state.attempts} attempts (${(state.problems ?? trouble).replace(/\n/g, " | ").slice(0, 600)}).`);
 	return fail(`the builder never wrote a demo${trouble ? `: ${trouble}` : ""}.`);
 }
