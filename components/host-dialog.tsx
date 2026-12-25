@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 import { FocusScope } from "@radix-ui/react-focus-scope";
 import { hideOthers } from "aria-hidden";
 import { RemoveScroll } from "react-remove-scroll";
+import { useExitGhost } from "@/lib/motion";
 import { useBackdropDismiss } from "./backdrop-dismiss";
 import {
 	InteractionLayerOwner, isInteractionElementVisible, useInteractionLayer, useInteractionLayers,
@@ -118,6 +119,8 @@ function OpenHostDialog({
 		const opener = openerRef.current;
 		setTimeout(() => { controller.restoreFocus(opener, generation, focusRevision, openingLease); }, 0);
 	}, [controller, openingLease]);
+
+	useExitGhost(boundaryRef, !!portalTarget);
 
 	const originalRef = frame.props.ref;
 	const frameRef = useCallback((node: HTMLElement | null) => {

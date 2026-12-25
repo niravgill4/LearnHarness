@@ -15,6 +15,7 @@ import "./notebook.css";
 import "./teach-setup.css";
 import "./reading-pace.css";
 import "./workspace.css";
+import "./motion.css";
 
 // Figtree is the locally bundled interface face (globals.css). Existing reading
 // and code font choices stay available without build-time network downloads.

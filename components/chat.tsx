@@ -17,6 +17,7 @@ import { SetupDialog } from "@/components/setup-dialog";
 import { Hint } from "@/components/ui/hint";
 import { cn } from "@/lib/utils";
 import { useModelSetup, selectedModelUnavailable, openModelPicker, ZeroKeysPill } from "@/components/setup-cta";
+import { useArrivals } from "@/lib/motion";
 import { useStickToBottomContext, type StickToBottomContext } from "use-stick-to-bottom";
 import {
 	Conversation,
@@ -375,6 +376,8 @@ export function Chat({
 	const [titleText, setTitleText] = useState(title);
 	const [renaming, setRenaming] = useState(false);
 	const [titleDraft, setTitleDraft] = useState("");
+	const columnRef = useRef<HTMLDivElement>(null);
+	useArrivals(columnRef);
 	const titleInputRef = useRef<HTMLInputElement | null>(null);
 
 	const commitRename = useCallback(
@@ -1773,7 +1776,7 @@ export function Chat({
 					<SessionMessageNavigation />
 					<TranscriptElementReporter onElement={setTranscriptElement} />
 					<ConversationContent className="min-h-full gap-0 p-0">
-						<div data-session-find-root="" className={`${COLUMN} lesson-column flex flex-1 flex-col gap-4 pt-4`}>
+						<div ref={columnRef} data-session-find-root="" className={`${COLUMN} lesson-column flex flex-1 flex-col gap-4 pt-4`}>
 							<LessonTitle title={titleText} onRename={() => { setTitleDraft(titleText); setRenaming(true); }} />
 							{messages.length === 0 && !busy && (
 								<ConversationEmptyState

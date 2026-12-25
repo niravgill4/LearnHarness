@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { AppShell, SidebarProvider } from "@/components/sidebar";
 import { ActivityProvider } from "@/components/activity-dock";
+import { PageTransition } from "@/components/motion/page-transition";
 import { ServerEventsProvider } from "@/components/server-events";
 import { AppearanceProvider } from "@/components/settings/appearance";
 import UpdateBanner from "@/components/update-banner";
@@ -13,5 +14,5 @@ import type { ComponentProps, ReactNode } from "react";
 export function WorkspaceFrame({ children, ...appearance }: { children: ReactNode } & Omit<ComponentProps<typeof AppearanceProvider>, "children">) {
 	const pathname = usePathname();
 	if (pathname === "/login" || pathname === "/onboarding" || pathname.startsWith("/auth/")) return children;
-	return <ServerEventsProvider><PluginsProvider><AppearanceProvider {...appearance}><SidebarProvider><ActivityProvider><AppShell>{children}</AppShell></ActivityProvider></SidebarProvider></AppearanceProvider></PluginsProvider><UpdateBanner /></ServerEventsProvider>;
+	return <ServerEventsProvider><PluginsProvider><AppearanceProvider {...appearance}><SidebarProvider><ActivityProvider><AppShell><PageTransition>{children}</PageTransition></AppShell></ActivityProvider></SidebarProvider></AppearanceProvider></PluginsProvider><UpdateBanner /></ServerEventsProvider>;
 }

@@ -303,12 +303,15 @@ export function SessionRow({
 	chat,
 	active,
 	onOpen,
+	onHover,
 	kbdSelected = false,
 	onContextMenu,
 }: {
 	chat: ChatListItem;
 	active: boolean;
 	onOpen: () => void;
+	/** Fetches the session's waiting screen early, so a click shows it at once. */
+	onHover?: () => void;
 	/** Keyboard-cycle highlight (shortcut wave A: Alt+↑/↓ + Alt+Enter) —
 	 *  visually distinct from the active session, which stays filled. */
 	kbdSelected?: boolean;
@@ -319,6 +322,7 @@ export function SessionRow({
 		<button
 			type="button"
 			onClick={onOpen}
+			onPointerEnter={onHover}
 			onContextMenu={onContextMenu}
 			data-testid={kbdSelected ? "session-row-kbd" : "session-row"}
 			className={cn(
@@ -862,6 +866,7 @@ function SessionsSidebar() {
 									chat={c}
 									active={pathname === `/chat/${c.id}`}
 									kbdSelected={i === kbdIndex}
+									onHover={() => router.prefetch(`/chat/${c.id}`)}
 									onOpen={() => {
 										setKbdIndex(null);
 										router.push(`/chat/${c.id}`);

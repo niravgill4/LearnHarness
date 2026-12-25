@@ -54,5 +54,5 @@ export function OnboardingShell({ step, children }: { step: number; children: Re
 	const controller = useContext(SceneContext);
 	const reduced = useReducedMotionPreference();
 	useEffect(() => { controller?.setStep(step); }, [controller, step]);
-	return <motion.div className="onboarding-scene-content" key={step} initial={reduced || step === 0 ? false : { opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: reduced ? 0 : .2, ease }}>{children}</motion.div>;
+	return <motion.div className="onboarding-scene-content" key={step} initial={reduced || step === 0 ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: reduced ? 0 : .2, ease }}>{children}</motion.div>;
 }

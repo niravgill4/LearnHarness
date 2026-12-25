@@ -1,0 +1,69 @@
+/* Page motion. Only opacity, translate, scale and the sliding highlights move,
+   and reduced motion turns all of it off. */
+:root { --ease-glide:cubic-bezier(.22,1,.36,1); }
+.lh-ghost,.lh-ghost * { animation:none !important; transition:none !important; pointer-events:none !important; }
+
+.lh-skeleton { display:flex; flex-direction:column; gap:16px; width:min(100%,46rem); margin:0 auto; padding:84px 24px; }
+.lh-skeleton span { height:14px; border-radius:99px; background:color-mix(in oklab,var(--foreground) 8%,transparent); }
+.lh-skeleton span:nth-child(1) { width:42%; height:28px; }
+.lh-skeleton span:nth-child(3) { width:88%; }
+.lh-skeleton span:nth-child(4) { width:64%; }
+
+@media(prefers-reduced-motion:no-preference) {
+ /* Page to page. The rest of the window is left alone and stays clickable. */
+ ::view-transition { pointer-events:none; }
+ ::view-transition-old(root) { display:none; }
+ ::view-transition-new(root) { animation:none; }
+ ::view-transition-old(.lh-page-out) { animation:lh-page-out .14s ease-in both; }
+ ::view-transition-new(.lh-page-in) { animation:lh-page-in .38s var(--ease-glide) .06s both; }
+ @keyframes lh-page-out { to { opacity:0; translate:0 -6px; } }
+ @keyframes lh-page-in { from { opacity:0; translate:0 14px; } }
+
+ /* The parts of a page arrive in reading order. */
+ @keyframes lh-enter { from { opacity:0; translate:0 14px; } }
+ @keyframes lh-appear { from { opacity:0; } }
+ .lh-skeleton { animation:lh-appear .3s ease .12s backwards; }
+ .lh-skeleton span { animation:lh-breathe 1.4s ease-in-out infinite alternate; }
+ @keyframes lh-breathe { to { opacity:.45; } }
+ :is(.studio-hero,.studio-heading,.studio-atlas,.home-composer-dock,.draft-heading,.draft-window,.draft-dock) { animation:lh-enter .55s var(--ease-glide) backwards; }
+ :is(.studio-heading,.draft-window) { animation-delay:60ms; }
+ :is(.studio-atlas,.draft-dock) { animation-delay:120ms; }
+ .home-composer-dock { animation-delay:160ms; }
+ .studio-suggestion { animation:lh-enter .45s var(--ease-glide) backwards; }
+ .studio-suggestion:nth-child(1) { animation-delay:200ms; }
+ .studio-suggestion:nth-child(2) { animation-delay:235ms; }
+ .studio-suggestion:nth-child(3) { animation-delay:270ms; }
+ .studio-suggestion:nth-child(4) { animation-delay:305ms; }
+ .workspace-sidebar :is([data-testid="session-row"],[data-testid="session-row-kbd"]) { animation:lh-enter .32s var(--ease-glide) backwards; }
+
+.tour-copy,.tour-demo-content { animation:lh-enter .45s var(--ease-glide) backwards; }
+ .tour-demo-content { animation-delay:80ms; }
+
+ /* The sidebar folds and returns like a sheet. */
+ .workspace-sidebar-slot.sidebar-motion { transition-duration:.32s; transition-timing-function:var(--ease-sheet); }
+
+ /* Menus grow from the side they open on. */
+ .lh-menu[tabindex] { transform-origin:top right; animation:lh-menu-in .22s var(--ease-glide); }
+ .lh-menu[tabindex][data-side="up"] { transform-origin:bottom right; }
+ @keyframes lh-menu-in { from { opacity:0; scale:.95; } }
+
+ /* Press feedback. */
+ :is(.lh-tool,.lh-segmented button,.studio-suggestion,.sidebar-link,.lh-menu button,.welcome-scenes button,.onboarding-auth-tabs button,.onboarding-back):not(:disabled) { transition-property:color,background-color,border-color,box-shadow,opacity,transform,scale; transition-duration:.16s; transition-timing-function:var(--ease-out); }
+ :is(.lh-tool,.lh-segmented button,.studio-suggestion,.sidebar-link,.lh-menu button,.onboarding-back):active:not(:disabled) { scale:.97; }
+}
+
+/* One highlight glides to whichever choice is current, where the browser can
+   anchor it; elsewhere each choice keeps its own. */
+@supports (anchor-scope:--a) {
+ .lh-segmented,.sidebar-links,.lh-settings-nav { position:relative; isolation:isolate; anchor-scope:--lh-current; }
+ .lh-segmented button:is([aria-pressed="true"],[aria-selected="true"]),.sidebar-links [aria-current="page"],.lh-settings-nav [aria-current="true"] { anchor-name:--lh-current; }
+ .lh-segmented.lh-segmented button:is([aria-pressed="true"],[aria-selected="true"]),.sidebar-links.sidebar-links [aria-current="page"],.lh-settings-nav.lh-settings-nav [aria-current="true"] { background:transparent; box-shadow:none; }
+ .lh-segmented:has(> button:is([aria-pressed="true"],[aria-selected="true"]))::before,.sidebar-links:has(> [aria-current="page"])::before,.lh-settings-nav::before { content:""; position:absolute; z-index:-1; position-anchor:--lh-current; top:anchor(top); left:anchor(left); width:anchor-size(width); height:anchor-size(height); background:var(--raised); box-shadow:var(--lift-1); pointer-events:none; }
+ .lh-segmented::before { border-radius:9px; }
+ .dark .lh-segmented::before { background:color-mix(in oklab,var(--foreground) 13%,var(--card)) !important; }
+ .sidebar-links::before { border-radius:12px; }
+ .lh-settings-nav.lh-settings-nav::before { border-radius:12px; background:var(--accent); box-shadow:none; }
+ @media(prefers-reduced-motion:no-preference) {
+  .lh-segmented::before,.sidebar-links::before,.lh-settings-nav::before { transition:top .36s var(--ease-glide),left .36s var(--ease-glide),width .36s var(--ease-glide),height .36s var(--ease-glide); }
+ }
+}
