@@ -35,6 +35,7 @@ import {
 	type RefObject,
 } from "react";
 import { BotIcon, KeyIcon, KeyboardIcon, PaletteIcon, PlugIcon, PuzzleIcon, SettingsIcon, WaypointsIcon, type LucideIcon } from "lucide-react";
+import { useCascade } from "@/lib/motion";
 import { HostDialog } from "@/components/host-dialog";
 import { useInteractionLayers, type CloseOutcome } from "@/components/interaction-layers";
 import {
@@ -267,6 +268,7 @@ export function SettingsDialogBody({
 		if (missingPlugin) setActive(management);
 	}, [missingPlugin, management]);
 	const selected = missingPlugin ? management : active;
+	useCascade(contentRef, selected);
 	const navSections: { id: SectionId; label: string; icon?: LucideIcon }[] = [
 		...SECTIONS,
 		{ id: "core-plugins", label: "Core plugins", icon: PlugIcon },
@@ -406,7 +408,7 @@ export function SettingsDialogBody({
 				<nav
 					aria-label="Settings sections"
 					data-testid="settings-nav"
-					className="flex min-h-0 w-54 shrink-0 flex-col gap-1 overflow-y-auto px-4 pt-1 pb-5"
+					className="lh-settings-nav flex min-h-0 w-54 shrink-0 flex-col gap-1 overflow-y-auto px-4 pt-1 pb-5"
 				>
 					{navSections.map((s, index) => (
 						<div key={s.id} className="shrink-0">

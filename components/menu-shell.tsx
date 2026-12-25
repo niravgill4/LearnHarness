@@ -1,5 +1,6 @@
 "use client";
 
+import { useExitGhost } from "@/lib/motion";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { INTERACTION_LAYER_Z_BASE } from "./host-dialog";
@@ -159,6 +160,8 @@ export function MenuShell({
 	const layer = useInteractionLayer({ kind: "popup", enabled: true, rootRef: menuRef, anchorRef: anchorRef ?? resolvedAnchorRef, ownerId: ownerId ?? originOwner?.id, onClose });
 	const portal = controller.getPortalContainer(anchor(), ownerId ?? originOwner?.id);
 
+	useExitGhost(menuRef, placed !== null);
+
 	// Announce open↔close for lockable surfaces (see MENU_OPEN_EVENT).
 	useEffect(() => {
 		window.dispatchEvent(new CustomEvent(MENU_OPEN_EVENT));
@@ -276,6 +279,7 @@ export function MenuShell({
 			data-testid={testid}
 			data-lh-menu=""
 			tabIndex={-1}
+			data-side={placed.side}
 			onKeyDown={onBodyKeyDown}
 			style={{ position: "fixed", zIndex: INTERACTION_LAYER_Z_BASE + layer.order, ...placed.style, maxHeight: placed.maxHeight, overflowY: "auto" }}
 			// The body is the arrow machine's focus home (input-less menus

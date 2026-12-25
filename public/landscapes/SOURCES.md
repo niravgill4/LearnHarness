@@ -19,3 +19,5 @@ MP4 derivatives remove the export's black perimeter, resize to 1440px wide, enco
 ## Small copies
 
 `small/` holds a 560px video and still of each scene for the sidebar, session thumbnails and dialog headers, where the full file would shimmer and waste decoding. Scaled with area averaging from the MP4s above (H.264, CRF 25, 24fps). Three exports carry black side bars (lighthouse-storm, cherry-blossom-river, floating-islands); the small copies crop them, and CSS crops them on the full files. `scripts/prepare-landscapes.mjs` makes these too.
+
+`thumb/` holds a 96px square still of each scene, cut from the small stills, for the scene picker on the sign-in page.

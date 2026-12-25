@@ -2,11 +2,17 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { motion } from "motion/react";
 import { ArrowRightIcon, CheckIcon, EyeIcon, EyeOffIcon, LoaderCircleIcon, MailIcon } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { createBrowserClient } from "@supabase/ssr";
 import { validateEmail } from "@/lib/validation/email";
 import { OnboardingShell } from "./onboarding-shell";
+
+const headings = {
+	signup: { lines: ["Stay curious", "until it clicks."], intro: "Learn at your own pace with an AI tutor, take notes, and turn them into practice questions." },
+	signin: { lines: ["Welcome back", "to your own space."], intro: "Pick up where curiosity left you." },
+};
 
 function GithubMark() {
 	return <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .9a11.1 11.1 0 0 0-3.5 21.6c.6.1.8-.2.8-.5v-2.1c-3.1.7-3.8-1.3-3.8-1.3-.5-1.3-1.2-1.6-1.2-1.6-1-.7.1-.7.1-.7 1.1.1 1.7 1.2 1.7 1.2 1 1.7 2.6 1.2 3.2.9.1-.7.4-1.2.7-1.5-2.5-.3-5.1-1.3-5.1-5.5 0-1.2.4-2.2 1.1-3-.1-.3-.5-1.4.1-2.9 0 0 .9-.3 3.1 1.1a10.8 10.8 0 0 1 5.6 0c2.1-1.4 3.1-1.1 3.1-1.1.6 1.5.2 2.6.1 2.9.7.8 1.1 1.8 1.1 3 0 4.3-2.6 5.2-5.1 5.5.4.3.8 1 .8 2.1V22c0 .3.2.6.8.5A11.1 11.1 0 0 0 12 .9Z" /></svg>;
@@ -135,9 +141,9 @@ export function AuthScreen() {
 			<button className="onboarding-primary" disabled={busy || resent} onClick={() => void resend()}>{busy ? "Sending…" : resent ? "Email sent" : "Resend confirmation email"}</button>
 			<button className="onboarding-text-button" onClick={() => { setConfirmation(false); setResent(false); setError(""); }}>Use a different email</button>
 		</> : <>
-			<div className="onboarding-auth-tabs" aria-label="Account action">{(["signup", "signin"] as const).map(value => <button key={value} type="button" aria-pressed={mode === value} disabled={busy} onClick={() => changeMode(value)}>{value === "signup" ? "Create account" : "Log in"}</button>)}</div>
-			<h2>{mode === "signup" ? "Your next chapter\nstarts here." : "Welcome back\nto your own space."}</h2>
-			<p className="onboarding-intro">{mode === "signup" ? "Create your account. Bring your questions." : "Pick up where curiosity left you."}</p>
+			<h1 className="welcome-title" key={`title-${mode}`}>{headings[mode].lines.map((line, index) => <span key={line} className="welcome-line"><span style={{ animationDelay: `calc(var(--welcome-start) + ${index * 90}ms)` }}>{line}</span>{" "}</span>)}</h1>
+			<p className="onboarding-intro" key={`intro-${mode}`}>{headings[mode].intro}</p>
+			<div className="onboarding-auth-tabs" aria-label="Account action">{(["signup", "signin"] as const).map(value => <button key={value} type="button" aria-pressed={mode === value} disabled={busy} onClick={() => changeMode(value)}>{mode === value && <motion.span className="onboarding-tab-pill" layoutId="auth-tab" transition={{ type: "spring", stiffness: 480, damping: 38 }} />}<span>{value === "signup" ? "Create account" : "Log in"}</span></button>)}</div>
 			<form onSubmit={submit} className="onboarding-form" aria-busy={busy}>
 				<label htmlFor="cognera-email">Email address</label>
 				<input ref={emailInput} id="cognera-email" name="email" type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" disabled={busy} />

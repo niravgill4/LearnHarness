@@ -5,21 +5,21 @@ import { ExternalLinkIcon, PauseIcon, PlayIcon, ShuffleIcon } from "lucide-react
 import { useReducedMotionPreference } from "@/lib/use-reduced-motion";
 
 /** `focus` is the height, in percent, that stays in view when a wide window
- *  crops the scene. `bars` marks clips exported with black side bars. */
+ *  crops the scene, and `across` the width a tall sign-in window keeps. `bars` marks clips exported with black side bars. */
 export const LANDSCAPES = [
-	{ id: "rainforest-falls-mist", name: "Rainforest falls", color: "#b8d5aa", place: "A little room to grow.", tint: "#2f8a68", focus: 48, bars: false },
-	{ id: "lighthouse-storm", name: "Lighthouse in the storm", color: "#b8cddd", place: "A different point of view.", tint: "#3f7f9c", focus: 18, bars: true },
-	{ id: "cherry-blossom-river", name: "Cherry blossom river", color: "#e3b9cc", place: "Let your curiosity wander.", tint: "#5a8fa3", focus: 28, bars: true },
-	{ id: "camel-caravan-dusk", name: "Caravan at dusk", color: "#e4c69c", place: "There’s always more to discover.", tint: "#a04a6e", focus: 62, bars: false },
-	{ id: "autumn-pagoda-maples", name: "Autumn among the maples", color: "#e3b59c", place: "See where an idea takes you.", tint: "#a4508c", focus: 44, bars: false },
-	{ id: "balloon-valley-sunrise", name: "Valley sunrise balloons", color: "#f0c49e", place: "New heights, quiet horizons.", tint: "#4f86a8", focus: 26, bars: false },
-	{ id: "elephants-at-waterhole", name: "Elephants at the waterhole", color: "#d8ba8e", place: "Patience runs deep.", tint: "#5f9a7c", focus: 66, bars: false },
-	{ id: "floating-islands", name: "Floating islands", color: "#88d4ca", place: "Imagination knows no gravity.", tint: "#4c8fb8", focus: 42, bars: true },
-	{ id: "sea-cliff-puffins", name: "Sea cliff puffins", color: "#92c5c8", place: "Perched above the open sea.", tint: "#3b8f94", focus: 84, bars: false },
+	{ id: "rainforest-falls-mist", name: "Rainforest falls", color: "#b8d5aa", place: "A little room to grow.", tint: "#2f8a68", focus: 48, across: 50, bars: false },
+	{ id: "lighthouse-storm", name: "Lighthouse in the storm", color: "#b8cddd", place: "A different point of view.", tint: "#3f7f9c", focus: 18, across: 86, bars: true },
+	{ id: "cherry-blossom-river", name: "Cherry blossom river", color: "#e3b9cc", place: "Let your curiosity wander.", tint: "#5a8fa3", focus: 28, across: 56, bars: true },
+	{ id: "camel-caravan-dusk", name: "Caravan at dusk", color: "#e4c69c", place: "There’s always more to discover.", tint: "#a04a6e", focus: 62, across: 57, bars: false },
+	{ id: "autumn-pagoda-maples", name: "Autumn among the maples", color: "#e3b59c", place: "See where an idea takes you.", tint: "#a4508c", focus: 44, across: 80, bars: false },
+	{ id: "balloon-valley-sunrise", name: "Valley sunrise balloons", color: "#f0c49e", place: "New heights, quiet horizons.", tint: "#4f86a8", focus: 26, across: 62, bars: false },
+	{ id: "elephants-at-waterhole", name: "Elephants at the waterhole", color: "#d8ba8e", place: "Patience runs deep.", tint: "#5f9a7c", focus: 66, across: 40, bars: false },
+	{ id: "floating-islands", name: "Floating islands", color: "#88d4ca", place: "Imagination knows no gravity.", tint: "#4c8fb8", focus: 42, across: 50, bars: true },
+	{ id: "sea-cliff-puffins", name: "Sea cliff puffins", color: "#92c5c8", place: "Perched above the open sea.", tint: "#3b8f94", focus: 84, across: 50, bars: false },
 ] as const;
 const SCENE_KEY = "cognera:landscape:v1";
 const MOTION_KEY = "cognera:landscape-motion:v1";
-const LandscapeContext = createContext({ scene: 0, ready: true, paused: false, shuffle: () => {}, toggle: () => {} });
+export const LandscapeContext = createContext({ scene: 0, ready: true, paused: false, select: (_scene: number) => {}, shuffle: () => {}, toggle: () => {} });
 
 /** Select once per document load, never during a form step or workspace navigation. */
 export function LandscapeProvider({ children }: { children: ReactNode }) {
@@ -37,6 +37,10 @@ export function LandscapeProvider({ children }: { children: ReactNode }) {
 		setScene(next); setReady(true);
 		try { sessionStorage.setItem(SCENE_KEY, String(next)); } catch { /* Scene still works without persistence. */ }
 	}, []);
+	function select(next: number) {
+		setScene(next);
+		try { sessionStorage.setItem(SCENE_KEY, String(next)); } catch { /* Optional preference. */ }
+	}
 	function shuffle() {
 		setScene(previous => {
 			const next = (previous + 1 + Math.floor(Math.random() * (LANDSCAPES.length - 1))) % LANDSCAPES.length;
@@ -51,7 +55,7 @@ export function LandscapeProvider({ children }: { children: ReactNode }) {
 		});
 	}
 	const selected = LANDSCAPES[scene]!;
-	return <LandscapeContext.Provider value={{ scene, ready, paused, shuffle, toggle }}><div className="landscape-world" style={{ "--landscape-accent": selected.color, "--landscape-tint": selected.tint } as CSSProperties}>{children}</div></LandscapeContext.Provider>;
+	return <LandscapeContext.Provider value={{ scene, ready, paused, select, shuffle, toggle }}><div className="landscape-world" style={{ "--landscape-accent": selected.color, "--landscape-tint": selected.tint } as CSSProperties}>{children}</div></LandscapeContext.Provider>;
 }
 
 /** A lesson keeps one landscape for life: the same id always picks the same scene. */

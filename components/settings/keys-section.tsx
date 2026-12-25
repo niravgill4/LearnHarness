@@ -336,7 +336,7 @@ function AddProviderRow({
 				className="flex w-full items-center justify-between gap-3 rounded-sm px-1 py-1.5 text-left font-ui text-xs text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
 			>
 				<span>+ Add a provider</span>
-				{addable.length > 0 && <span className="font-mono text-xs">{addable.length}</span>}
+				{addable.length > 0 && <span className="tabular-nums">{addable.length} available</span>}
 			</button>
 			{open && (
 				<MenuShell

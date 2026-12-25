@@ -765,7 +765,7 @@ export function AgentSection({
 											}}
 											footer={
 												catalog && catalog.length === 0
-													? "No models — add a provider key in Keys"
+													? "Add a key under Settings, Providers, to see models."
 													: "Runs every agent of this tier"
 											}
 										/>

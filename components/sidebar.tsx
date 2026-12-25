@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { fuzzyScore } from "@/src/core";
 import { useServerEvent, useServerResync } from "@/components/server-events";
+import { useCascade } from "@/lib/motion";
 import type { ChatListItem } from "@/src/core";
 import { kbdEventForAction } from "@/src/core";
 import { notifySettingsSaved } from "@/components/settings-signal";
@@ -303,12 +304,15 @@ export function SessionRow({
 	chat,
 	active,
 	onOpen,
+	onHover,
 	kbdSelected = false,
 	onContextMenu,
 }: {
 	chat: ChatListItem;
 	active: boolean;
 	onOpen: () => void;
+	/** Fetches the session's waiting screen early, so a click shows it at once. */
+	onHover?: () => void;
 	/** Keyboard-cycle highlight (shortcut wave A: Alt+↑/↓ + Alt+Enter) —
 	 *  visually distinct from the active session, which stays filled. */
 	kbdSelected?: boolean;
@@ -319,6 +323,7 @@ export function SessionRow({
 		<button
 			type="button"
 			onClick={onOpen}
+			onPointerEnter={onHover}
 			onContextMenu={onContextMenu}
 			data-testid={kbdSelected ? "session-row-kbd" : "session-row"}
 			className={cn(
@@ -578,6 +583,8 @@ function SessionsSidebar() {
 	const [kbdIndex, setKbdIndex] = useState<number | null>(null);
 	const searchRef = useRef<HTMLInputElement>(null);
 	const listRef = useRef<HTMLDivElement>(null);
+	// Switching Teach, Practice or All brings the new list in row by row.
+	useCascade(listRef, kindFilter);
 
 	/* ── Wave 6 chunk A: context menu + inline rename + deletion ──
 	   Right-click a session row → MenuShell: the two management actions
@@ -776,7 +783,7 @@ function SessionsSidebar() {
 				</div>
 
 				<div className="sidebar-search px-3 mb-2">
-					<Hint label="Search sessions" action="sessions-search" side="bottom">
+					<Hint label="Search sessions" action="sessions-search" side="right">
 					<span className="relative flex w-full">
 						<Input
 							ref={searchRef}
@@ -862,6 +869,7 @@ function SessionsSidebar() {
 									chat={c}
 									active={pathname === `/chat/${c.id}`}
 									kbdSelected={i === kbdIndex}
+									onHover={() => router.prefetch(`/chat/${c.id}`)}
 									onOpen={() => {
 										setKbdIndex(null);
 										router.push(`/chat/${c.id}`);

@@ -1521,3 +1521,11 @@
 		background-position: 0 var(--grid-y);
 	}
 }
+
+/* Pickers and disclosures drawn like the rest of the app, not the browser. */
+.notebook select { appearance:none; min-height:38px; padding:7px 30px 7px 12px; border-radius:12px; background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%2364736a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5l3-3'/%3E%3C/svg%3E") no-repeat right 10px center; }
+.notebook :is(.nb-page-settings,.nb-section-menu) > summary { display:flex; min-height:36px; align-items:center; gap:8px; list-style:none; }
+.notebook :is(.nb-page-settings,.nb-section-menu) > summary::-webkit-details-marker { display:none; }
+.notebook .nb-page-settings > summary::after,.notebook .nb-section-menu > summary::before { content:""; width:6px; height:6px; margin-top:-3px; border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor; rotate:45deg; transition:rotate .2s var(--ease-out); }
+.notebook .nb-page-settings[open] > summary::after,.notebook .nb-section-menu[open] > summary::before { rotate:225deg; margin-top:3px; }
+@container (max-width:620px) { .nb-tools .nb-fullscreen-toggle { font-size:0; gap:0; } .nb-fullscreen-toggle svg { width:18px; height:18px; } }

@@ -25,6 +25,8 @@ extra=over;if(h===sent)return;sent=h;send({type:"demo-resize",height:h})
 };
 if(typeof ResizeObserver!=="undefined"){var o=new ResizeObserver(post);o.observe(document.documentElement);document.addEventListener("DOMContentLoaded",function(){if(document.body)o.observe(document.body);post()})}
 window.addEventListener("resize",post);
+// The app may start listening after the first report: it asks again.
+window.addEventListener("message",function(e){if(e.source===parent&&e.data&&e.data.type==="demo-measure"){sent=0;post()}});
 window.addEventListener("load",post);
 window.addEventListener("error",function(e){if(/ResizeObserver loop/.test(e.message||""))return;if(e.message)send({type:"demo-error",message:e.message})});
 window.addEventListener("unhandledrejection",function(e){send({type:"demo-error",message:String(e.reason&&e.reason.message||e.reason)})});

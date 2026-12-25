@@ -17,6 +17,7 @@ import { SetupDialog } from "@/components/setup-dialog";
 import { Hint } from "@/components/ui/hint";
 import { cn } from "@/lib/utils";
 import { useModelSetup, selectedModelUnavailable, openModelPicker, ZeroKeysPill } from "@/components/setup-cta";
+import { useArrivals } from "@/lib/motion";
 import { useStickToBottomContext, type StickToBottomContext } from "use-stick-to-bottom";
 import {
 	Conversation,
@@ -174,6 +175,18 @@ export const ChatActionsContext = createContext<{
 	 *  deep-link into the same SetupDialog the send interception uses. */
 	openSetup: () => void;
 } | null>(null);
+
+/** The transport throws a failed response's body as the message. Show the
+ *  sentence inside `{"error":"…"}`, never the braces. */
+export function readableError(message: string): string {
+	try {
+		const body = JSON.parse(message) as { error?: unknown };
+		const inner = typeof body.error === "string" ? body.error : (body.error as { message?: unknown } | undefined)?.message;
+		return typeof inner === "string" && inner ? inner : message;
+	} catch {
+		return message;
+	}
+}
 
 /** The BYOK refusal envelope from the transport's error text: the
  *  DefaultChatTransport throws the 503 body VERBATIM as the error message,
@@ -375,6 +388,8 @@ export function Chat({
 	const [titleText, setTitleText] = useState(title);
 	const [renaming, setRenaming] = useState(false);
 	const [titleDraft, setTitleDraft] = useState("");
+	const columnRef = useRef<HTMLDivElement>(null);
+	useArrivals(columnRef);
 	const titleInputRef = useRef<HTMLInputElement | null>(null);
 
 	const commitRename = useCallback(
@@ -1773,7 +1788,7 @@ export function Chat({
 					<SessionMessageNavigation />
 					<TranscriptElementReporter onElement={setTranscriptElement} />
 					<ConversationContent className="min-h-full gap-0 p-0">
-						<div data-session-find-root="" className={`${COLUMN} lesson-column flex flex-1 flex-col gap-4 pt-4`}>
+						<div ref={columnRef} data-session-find-root="" className={`${COLUMN} lesson-column flex flex-1 flex-col gap-4 pt-4`}>
 							<LessonTitle title={titleText} onRename={() => { setTitleDraft(titleText); setRenaming(true); }} />
 							{messages.length === 0 && !busy && (
 								<ConversationEmptyState
@@ -2025,7 +2040,7 @@ export function Chat({
 							{openingError && <p role="alert" className="text-sm text-destructive">{OPENING_PROMPT_FAILURE}</p>}
 							{error && (
 								<div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm">
-									<span>Something went wrong: {error.message}</span>
+									<span>Something went wrong: {readableError(error.message)}</span>
 									{retryable && (
 										<Button variant="outline" size="xs" data-testid="retry-failed-turn" onClick={retryFailedTurn}>
 											Retry
@@ -2111,7 +2126,7 @@ export function Chat({
 										type="button"
 										data-testid="setup-cta"
 										onClick={() => setSetupOpen(true)}
-										className="rounded-sm border border-border bg-card px-3 py-1.5 font-ui text-xs text-foreground transition-colors hover:border-muted-foreground/50 hover:bg-accent cursor-pointer"
+										className="lh-setup-notice"
 									>
 										Set up your models
 									</button>

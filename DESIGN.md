@@ -110,7 +110,8 @@ The sage frame holds the sidebar and the paper, whose left corners are rounded. 
 - **Lesson:** a 47rem reading column under a large title. A tall window opens above the title and closes to a band behind the top bar at the speed of the scroll. In wide windows the plan stays beside the text.
 - **New session, empty notebook:** the window takes the free height; the heading and action sit under it.
 - **Chains:** a band above the count and the table.
-- **Sign-in and setup:** the form on paper to the left and a full-height window to the right; below 860px the window moves above the form.
+- **Sign-in and setup:** the form on paper to the left and a full-height window to the right; below 860px the window moves above the form. The sign-in step has one large headline over the form and nothing else around it; the setup steps add the progress row, and their story line sits under the window.
+- **Scene picker:** a solid bar along the foot of the sign-in window holds the scene name, a round still of each of the nine scenes, pause and the art credit. Narrow windows trade the stills for shuffle.
 - **Settings:** section list beside the settings; under 640px the list becomes one scrolling row.
 
 ## Elevation & Depth
@@ -138,6 +139,10 @@ A full page load picks a scene different from the last one when browser storage 
 ## Motion
 
 Things enter with `--ease-out` and panels move with `--ease-sheet`, in under 300ms. Buttons press to 97% scale. Hover effects apply only to a mouse or trackpad. Reduced motion shows one still landscape frame and removes movement; data saving does the same. Offscreen windows, hidden tabs and the pause button stop every video, and a video loads only once its window is seen. Nothing animates through React state per frame.
+
+Pages change with a short fade and lift (`components/motion/page-transition.tsx`) while the sidebar stays still; one highlight glides to the current item in the sidebar, segmented controls and settings; panels and menus fade out as well as in; new messages rise into a lesson. On practice screens the problem, the answer tools and the verdict arrive piece by piece, and the Type or Draw, pen tool and Teach or Practice highlights glide too. The shared rules are in `app/motion.css` and `lib/motion.ts`, and all of them stop under reduced motion.
+
+**The welcome page is the one exception to the 300ms rule** (asked for by the user). Once a tab session, the landscape fills the screen and settles into its window (about 1.7s, a click or key press skips it), then the headline and form rise in turn. A new scene wipes in over the last, the picker's stills lift under the pointer, and the picture drifts a few pixels against it. Only transforms, opacity and clip paths animate, and reduced motion removes all of it.
 
 Lesson demos are made by whichever AI account the learner connected. They run in a sandboxed frame inside a plain card, so the card must suit any content.
 

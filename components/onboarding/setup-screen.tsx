@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { useCascade } from "@/lib/motion";
 import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, ChevronDownIcon, ExternalLinkIcon, EyeIcon, EyeOffIcon, KeyRoundIcon, LoaderCircleIcon, SparklesIcon } from "lucide-react";
 import { ONBOARDING_PROVIDERS, type LearningIntent, type OnboardingProvider, type SetupSnapshot } from "@/lib/onboarding";
 import { OnboardingShell } from "./onboarding-shell";
@@ -132,6 +133,8 @@ export function SetupScreen() {
 	}, [loadAttempt, router]);
 
 	useEffect(() => { if (snapshot) heading.current?.focus(); }, [step, snapshot]);
+	const stepRef = useRef<HTMLDivElement>(null);
+	useCascade(stepRef, step);
 
 	const fallbackProvider: (typeof ONBOARDING_PROVIDERS)[number] = ONBOARDING_PROVIDERS[0] ?? {
 		id: "chatgpt",
@@ -205,7 +208,7 @@ export function SetupScreen() {
 		chatgptUI.connect();
 	}
 
-	return <OnboardingShell step={step}><div className="onboarding-step" key={snapshot ? step : "loading"}>
+	return <OnboardingShell step={step}><div ref={stepRef} className="onboarding-step" key={snapshot ? step : "loading"}>
 		{!snapshot ? <>
 			<h2 ref={heading} tabIndex={-1}>A space for<br />your next idea.</h2>
 			{error ? <><p role="alert" className="onboarding-error">{error}</p><button type="button" className="onboarding-primary" onClick={() => setLoadAttempt(v => v + 1)}>Try again</button><a className="onboarding-text-button" href="/login">Back to account</a></> : <p role="status" className="onboarding-intro"><LoaderCircleIcon className="onboarding-spinner" /> Getting your space ready…</p>}

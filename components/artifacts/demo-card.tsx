@@ -157,6 +157,9 @@ function DemoFrame({
 	const sendTheme = useCallback(() => {
 		if (simulation) iframeRef.current?.contentWindow?.postMessage({ type: "cognera-theme", dark }, "*");
 	}, [simulation, dark]);
+	// A demo that loaded before the card was listening has already sent its
+	// size once, to nobody: ask for it again, or the frame keeps its blank default.
+	const measure = useCallback(() => iframeRef.current?.contentWindow?.postMessage({ type: "demo-measure" }, "*"), []);
 	useEffect(sendTheme, [sendTheme]);
 
 	useEffect(() => {
@@ -167,8 +170,9 @@ function DemoFrame({
 			setState((prev) => reduceDemoBridgeState(prev, event.data));
 		};
 		window.addEventListener("message", onMessage);
+		measure();
 		return () => window.removeEventListener("message", onMessage);
-	}, []);
+	}, [measure]);
 
 	return (
 		<div className="lh-card bg-card text-card-foreground" data-testid="demo-card">
@@ -214,7 +218,7 @@ function DemoFrame({
 				// but never touch the app's storage, cookies, or DOM.
 				sandbox="allow-scripts"
 				srcDoc={srcDoc}
-				onLoad={sendTheme}
+				onLoad={() => { sendTheme(); measure(); }}
 				// scrolling OFF (owner, 2026-10-07): the bridge auto-sizes the
 				// iframe to its content, so an internal scrollbar can only appear
 				// before the first resize lands — and a scrollable iframe TRAPS

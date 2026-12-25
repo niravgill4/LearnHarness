@@ -182,7 +182,7 @@ export function DraftShell({
 					    area; the blob and the stats row re-enable it themselves. */}
 					<div className="draft-start pointer-events-none">
 						<div className="draft-window lh-window"><AsciiLandscape /></div>
-						<div className="draft-heading">
+						<div key={mode} className="draft-heading">
 							<h1>{mode === "practice" ? "New practice session" : "New session"}</h1>
 							<p>
 								{mode === "practice"
@@ -398,7 +398,7 @@ export function NewSession({ initialConfigured, mode = "teach" }: { initialConfi
 								type="button"
 								data-testid="setup-cta"
 								onClick={() => setSetupOpen(true)}
-								className="rounded-sm border border-border bg-card px-3 py-1.5 font-ui text-xs text-foreground transition-colors hover:border-muted-foreground/50 hover:bg-accent cursor-pointer"
+								className="lh-setup-notice"
 							>
 								Set up your models
 							</button>
