@@ -196,7 +196,16 @@ export class Sim {
 		this.seed = seed; this.rng = randomFrom(seed); this.t = 0; this.done = false; this.trails.clear();
 		this.inSetup = true;
 		this.s = {};
-		try { const made = this.call("setup", () => this.spec.setup?.(this.ctx)); if (made && typeof made === "object") this.s = this.plain(made); }
+		const missing = () => Object.keys(this.s).filter((k) => Number.isNaN(this.s[k]));
+		try {
+			// "return { q: 5, p: 20 - c.s.q }" reads q before it is stored. Asking again with q known gives what was meant.
+			for (let pass = 0; pass < 5; pass++) {
+				if (pass) { this.rng = randomFrom(seed); this.misses?.clear(); }
+				const made = this.call("setup", () => this.spec.setup?.(this.ctx)); if (made && typeof made === "object") this.s = this.plain(made);
+				if (!missing().length) break;
+			}
+			const bad = missing(); if (bad.length) throw new Error(`in setup: ${bad.map((k) => `"${k}"`).join(" and ")} came out as NaN. c.s is still empty inside setup(c): work each value out with const first, then return them all.`);
+		}
 		finally { this.inSetup = false; }
 	}
 	/** Advance by one fixed step. */

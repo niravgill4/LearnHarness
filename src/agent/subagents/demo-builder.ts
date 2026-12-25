@@ -302,10 +302,16 @@ export async function runDemoBuilder(input: DemoBuilderInput, opts: DemoBuilderO
 	};
 	if (words && !state.draft) await inspect(words);
 	const rounds = opts.maxTextRounds ?? 5;
+	const seen = new Set<string>();
 	for (let round = 0; round < rounds && !state.passed; round++) {
 		// Every attempt starts a fresh, short conversation: small context windows fill up quickly.
 		const previous = state.draft?.kind === "sim" ? state.draft.code : null;
-		const prompt = previous && state.problems
+		// A model that sends the same script back is stuck on it. Take the script away and ask for another approach.
+		const stuck = previous !== null && seen.has(previous);
+		if (previous !== null) seen.add(previous);
+		const prompt = stuck && state.problems
+			? `${task}\n\nAn earlier script failed with this problem:\n${state.problems}\n\nDo not repeat that script. Start again in a simpler way: compute values with const inside draw and the readouts, straight from c.p and c.t, and use setup and rates only if something moves by a law.`
+			: previous && state.problems
 			? `${task}\n\nThis is the script so far:\n\`\`\`js\n${previous}\n\`\`\`\n\nIt was checked and has these problems:\n${state.problems}\n\nFix them. Reply with the complete corrected script.`
 			: `${task}\n\nWrite the script now.`;
 		opts.onActivity?.(previous ? "fixing the simulation" : "writing the simulation");

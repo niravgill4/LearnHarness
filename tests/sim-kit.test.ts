@@ -24,6 +24,11 @@ describe("simulation checks (script sandbox, no browser)", () => {
 		assert.deepEqual(report.problems, []);
 		assert.equal(report.tests.passed, 1);
 	});
+	it("lets setup use a value it is still returning, and explains one it can't work out", async () => {
+		const sim = (p: string) => `sim({ controls: { a: { min: 60, max: 140, value: 100 } }, setup(c) { return { q: (c.p.a - 10) / 2, p: ${p} }; }, draw(c) { c.dot([c.s.q, c.s.p]); }, view: { x: [0, 100], y: [0, 100] }, readouts: { Price: (c) => c.s.p }, tests: [{ set: { a: 100 }, expect: { Price: 55 } }] });`;
+		assert.equal(await problems(sim("c.p.a - c.s.q")), "");
+		assert.match(await problems(sim("c.p.a - c.s.quantity")), /"p" came out as NaN\..*c\.s\.quantity does not exist/);
+	});
 	it("names what was missing instead of only reporting NaN", async () => {
 		const sim = (draw: string) => `sim({ controls: { length: { min: 1, max: 3, value: 1 } }, setup(c) { return { angle: 0.5, w: 0 }; }, rates(c) { return { angle: c.s.w, w: -9.81 / c.p.length * Math.sin(c.s.angle) }; }, draw(c) { ${draw} } });`;
 		assert.match(await problems(sim("c.line([0, 0], [c.s.theta, -1]);")), /c\.s\.theta does not exist\..*State from setup\(c\): angle, w\./);
@@ -171,6 +176,15 @@ describe("building with any model", () => {
 		assert.equal(result.html, "");
 		assert.equal(calls, 1);
 		assert.match(result.notes!, /invalid api key/);
+	});
+	it("takes a script away from a model that keeps sending it back", async () => {
+		const prompts: string[] = [];
+		const reply = (text: string): FauxResponseStep => (context: any) => { prompts.push(JSON.stringify(context.messages)); return fauxAssistantMessage(text); };
+		const bad = "```js\n" + BAD + "\n```";
+		const result = await runDemoBuilder(brief, { headless: none, engine: engine([reply(bad), reply(bad), reply("```js\n" + SIM_EXAMPLE_MOTION + "\n```")]) });
+		assert.ok(result.html);
+		assert.match(prompts[1]!, /This is the script so far/);
+		assert.match(prompts[2]!, /Do not repeat that script/);
 	});
 	it("a model that repeats one mistake is moved on, and a wrong simulation is never delivered", async () => {
 		const result = await runDemoBuilder(brief, { headless: none, maxTextRounds: 1, engine: engine([...Array.from({ length: 4 }, (_, i) => tool("write_sim", { code: BAD }, String(i))), fauxAssistantMessage("```js\n" + BAD + "\n```")]) });
