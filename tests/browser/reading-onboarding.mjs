@@ -150,7 +150,7 @@ try {
 	);
 	await click("Continue");
 	await page.waitForSelector("#tour-title");
-	assert.match(await page.$eval("#tour-title", node => node.textContent), /Build understanding/);
+	assert.match(await page.$eval("#tour-title", node => node.textContent), /Learn any topic/);
 	assert.equal(await page.$('[aria-label="Replay preview"]'), null, "reduced motion disables animation replay");
 	await page.setViewport({ width: 1440, height: 1000, hasTouch: true });
 	await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "no-preference" }]);
@@ -179,7 +179,7 @@ try {
 	await page.click(".tour-footer .onboarding-primary");
 	await click("Practice from this note");
 	await click("Review this answer");
-	assert.match(await page.$eval(".tour-result", node => node.textContent), /included the right units/);
+	assert.match(await page.$eval(".tour-feedback", node => node.textContent), /you flipped force and mass/);
 	await page.click(".tour-footer .onboarding-primary");
 	await click("Velocity");
 	assert.match(await page.$eval(".tour-map-detail", node => node.textContent), /over time/);

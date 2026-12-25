@@ -16,7 +16,15 @@ try {
  const first=await loadAccountGraph(id),second=await loadAccountGraph(id);
  assert.equal(first.store.readNodes()[0]?.aliases[0],'Recovered');assert.equal(first.store.readCheckpoints().length,1);
  first.store.writePositions({n_recovery:{x:1,y:2}});await first.flush();
- second.store.writePositions({n_recovery:{x:99,y:99}});await assert.rejects(second.flush(),/concurrent changes/);
+ second.store.writePositions({n_recovery:{x:99,y:99}});
+ const existing = second.store.readNodes()[0]!;
+ second.store.appendNode({...existing, id:'n_parallel', name:'Parallel'});
+ second.store.appendCheckpoint({chatId:'parallel',foldedAt:new Date().toISOString()});
+ await second.flush();
+ assert.deepEqual(second.store.readPositions().n_recovery,{x:1,y:2});
+ assert.equal(second.isDirty(), false);
  const final=await loadAccountGraph(id);assert.deepEqual(final.store.readPositions().n_recovery,{x:1,y:2});
- console.log('PASS: graph schema, cold-instance recovery, durable checkpoints and revision conflict fencing');
+ assert.deepEqual(final.store.readNodes().map(node=>node.id),['n_recovery','n_parallel']);
+ assert.deepEqual(final.store.readCheckpoints().map(checkpoint=>checkpoint.chatId),['fixture','parallel']);
+ console.log('PASS: cold-instance recovery merges unrelated Atlas changes and preserves the newer position');
 } finally {if(id){const result=await admin.auth.admin.deleteUser(id);assert.ifError(result.error);console.log('Temporary graph account removed');} await dispatcher.close();}

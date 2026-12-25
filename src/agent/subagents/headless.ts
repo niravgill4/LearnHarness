@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { standardFontsDir } from "./pdf-ops";
+import { drawSvg } from "../../../lib/isolated-parse.ts";
 import { svgImageSource } from "../../../lib/svg-image-source";
 
 /**
@@ -492,13 +493,7 @@ async function renderSvg(svg: string, opts: RenderSvgOptions = {}): Promise<Buff
 	// Native errors propagate to the existing visual-maker revision/failure
 	// handling, never executable browser markup or a system Chrome fallback.
 	const { width } = svgViewport(svg, opts);
-	const { Resvg } = await import("@resvg/resvg-js");
-	const resvg = new Resvg(opts.nativeOnly ? svg : svgImageSource(svg), {
-		fitTo: { mode: "width", value: width },
-		font: { loadSystemFonts: true },
-		background: "#ffffff",
-	});
-	return providerSafePng(resvg.render().asPng());
+	return providerSafePng(await drawSvg(opts.nativeOnly ? svg : svgImageSource(svg), width));
 }
 
 // ─── PDF page rasterization (pdfjs paints, Skia hosts) ─────────────────

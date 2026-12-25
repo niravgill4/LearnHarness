@@ -17,9 +17,12 @@ class TestObserver {
 	elements = new Set<Element>();
 	disconnected = false;
 	constructor(readonly callback: () => void) { observers.push(this); }
-	observe(el: Element) { this.elements.add(el); }
+	drawing = false;
+	observe(el: Element) { this.elements.add(el); this.drawing ||= el.tagName === "CANVAS"; }
 	disconnect() { this.disconnected = true; this.elements.clear(); }
 }
+// The drawing pad in an answer dock watches its own canvas; these tests drive the dock's observer.
+const dockObserver = () => observers.findLast(o => !o.drawing);
 Object.assign(globalThis, {
 	ResizeObserver: TestObserver,
 	getComputedStyle: (el: HTMLElement) => ({
@@ -144,7 +147,7 @@ describe("measured question/practice DOM and observer lifecycle", () => {
 		await withFixture(async (host, render) => {
 			await render();
 			Object.assign(sizes, { block: 160, viewport: 100, body: 100, shell: 100 });
-			await act(async () => observers.at(-1)!.callback());
+			await act(async () => dockObserver()!.callback());
 			assert.equal(part(host, "block").style.getPropertyValue("--dock-max-h"), "406px");
 		});
 	});
@@ -163,14 +166,14 @@ describe("measured question/practice DOM and observer lifecycle", () => {
 		await withFixture(async (host, render) => {
 			Object.assign(sizes, { block: 104, viewport: 44, body: 44, shell: 44, content: 42 });
 			await render({ practice: true, expanded: false });
-			const collapsedObserver = observers.at(-1)!;
+			const collapsedObserver = dockObserver()!;
 			const retainedQuestion = host.querySelector('[data-dock-scroll-area]');
 			assert.ok(retainedQuestion?.closest('[hidden]'), "practice draft remains mounted while collapsed");
 			resetSizes();
 			await render({ practice: true, expanded: true });
 			assert.equal(collapsedObserver.disconnected, true);
 			assert.equal(host.querySelector('[data-dock-scroll-area]'), retainedQuestion);
-			assert.ok(observers.at(-1)!.elements.has(host.querySelector('[data-dock-scroll-area]')!));
+			assert.ok(dockObserver()!.elements.has(host.querySelector('[data-dock-scroll-area]')!));
 			assert.equal(part(host, "block").style.getPropertyValue("--dock-max-h"), "406px");
 		});
 	});
@@ -183,7 +186,7 @@ describe("measured question/practice DOM and observer lifecycle", () => {
 			assert.equal(part(host, "viewport").style.maxHeight, "200px");
 			assert.equal(part(host, "shell").style.maxHeight, "none");
 			sizes.column = 700;
-			await act(async () => observers.at(-1)!.callback());
+			await act(async () => dockObserver()!.callback());
 			assert.equal(part(host, "block").style.getPropertyValue("--dock-max-h"), "406px");
 			assert.equal(part(host, "viewport").style.overflowY, "visible");
 		});
@@ -195,7 +198,7 @@ describe("measured question/practice DOM and observer lifecycle", () => {
 			await render({ enabled: false });
 			assert.equal(part(host, "block").style.getPropertyValue("--dock-max-h") || "", "");
 			assert.equal(part(host, "shell").style.maxHeight || "", "");
-			last = observers.at(-1)!;
+			last = dockObserver()!;
 		});
 		assert.equal(last!.disconnected, true);
 	});
@@ -207,22 +210,22 @@ describe("measured question/practice DOM and observer lifecycle", () => {
 			animating = true;
 			try {
 				sizes.block = 900;
-				await act(async () => observers.at(-1)!.callback());
+				await act(async () => dockObserver()!.callback());
 				assert.equal(heights.at(-1), 862, "animated block height was not reserved");
 			} finally { animating = false; }
-			await act(async () => observers.at(-1)!.callback());
+			await act(async () => dockObserver()!.callback());
 			assert.equal(heights.at(-1), 900, "settled child resize reaches the reserve without a parent render");
 		});
 	});
 	it("reconnects to a new keyed mode even when expansion is unchanged", async () => {
 		await withFixture(async (host, render) => {
 			await render();
-			const previous = observers.at(-1)!;
+			const previous = dockObserver()!;
 			const oldContent = part(host, "content");
 			await render({ practice: true });
 			assert.equal(previous.disconnected, true);
 			assert.notEqual(part(host, "content"), oldContent);
-			assert.ok(observers.at(-1)!.elements.has(part(host, "content")));
+			assert.ok(dockObserver()!.elements.has(part(host, "content")));
 		});
 	});
 	it("notifies the morph after constraints for child-only growth, even during a height animation", async () => {
@@ -237,7 +240,7 @@ describe("measured question/practice DOM and observer lifecycle", () => {
 				// Late editor/preparation DOM changes: no Fixture/parent render.
 				sizes.content = sizes.content! + 150;
 				sizes.column = 500;
-				await act(async () => observers.at(-1)!.callback());
+				await act(async () => dockObserver()!.callback());
 				assert.equal(measuredCaps.length, before + 1);
 				assert.equal(measuredCaps.at(-1), "408px", "constraints precede the opening retarget notification");
 				assert.equal(part(host, "block").style.getPropertyValue("--dock-max-h"), "56px");
@@ -252,9 +255,9 @@ describe("measured question/practice DOM and observer lifecycle", () => {
 		await withFixture(async (_host, render) => {
 			const onLayout = () => { count++; };
 			await render({ onLayout });
-			old = observers.at(-1)!;
+			old = dockObserver()!;
 			await render({ practice: true, onLayout });
-			current = observers.at(-1)!;
+			current = dockObserver()!;
 			const before = count;
 			await act(async () => old.callback());
 			assert.equal(count, before);
@@ -277,7 +280,7 @@ describe("measured question/practice DOM and observer lifecycle", () => {
 		try {
 			await render(false);
 			const content = part(host, "content");
-			const old = observers.at(-1)!;
+			const old = dockObserver()!;
 			await render(true);
 			assert.equal(old.disconnected, true);
 			assert.equal(part(host, "content"), content);
@@ -285,7 +288,7 @@ describe("measured question/practice DOM and observer lifecycle", () => {
 			await act(async () => old.callback());
 			assert.equal(count, before);
 			await render(false);
-			assert.notEqual(observers.at(-1), old);
+			assert.notEqual(dockObserver(), old);
 			assert.equal(part(host, "content"), content);
 			assert.ok(count > before);
 		} finally { await act(async () => root.unmount()); host.remove(); }

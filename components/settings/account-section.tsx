@@ -230,7 +230,8 @@ export function AccountSection() {
 				<HostDialog
 					open
 					onClose={() => {
-						if (!deleting) setShowDeleteModal(false);
+						if (deleting) return "blocked";
+						setShowDeleteModal(false);
 						return "closed";
 					}}
 					backdropProps={{ className: "lh-scrim fixed inset-0 z-50 flex items-center justify-center" }}
@@ -241,7 +242,9 @@ export function AccountSection() {
 							aria-label="Delete account"
 							onClick={(e) => e.stopPropagation()}
 							className="w-[28rem] max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card p-6 shadow-2xl"
-						>
+						/>
+					}
+				>
 							<div className="flex items-center gap-3">
 								<div className="flex size-10 items-center justify-center rounded-full bg-destructive/10 text-destructive shrink-0">
 									<AlertTriangleIcon className="size-5" />
@@ -280,10 +283,6 @@ export function AccountSection() {
 									{deleting ? "Deleting…" : "Permanently delete account"}
 								</button>
 							</div>
-						</div>
-					}
-				>
-					<span />
 				</HostDialog>
 			)}
 		</section>

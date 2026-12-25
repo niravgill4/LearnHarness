@@ -7,9 +7,11 @@ import {
 	ChevronUpIcon,
 	EraserIcon,
 	HandIcon,
+	HighlighterIcon,
 	Maximize2Icon,
 	Minimize2Icon,
 	PencilIcon,
+	Redo2Icon,
 	RotateCcwIcon,
 	SparklesIcon,
 	Trash2Icon,
@@ -18,11 +20,17 @@ import {
 	ZoomOutIcon,
 } from "lucide-react";
 import type { ImageContent } from "@earendil-works/pi-ai";
+import { bindInkSurface, smoothInkPressure, usesNativeInkNavigation } from "@/lib/ink-surface";
+import { pinchCamera, type ViewPoint } from "@/lib/notebook-camera";
 
 type Point = { x: number; y: number; pressure: number };
-type Stroke = { color: string; width: number; points: Point[]; erase?: boolean };
+type Stroke = { color: string; width: number; points: Point[]; erase?: boolean; highlight?: boolean };
 
 const COLORS = ["#17231a", "#1e40af", "#b91c1c", "#6b21a8", "#047857"];
+
+function screenPoint(event: { clientX: number; clientY: number }, rect: { left: number; top: number }) {
+	return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+}
 
 const PEN_WIDTHS = [
 	{ label: "Fine", value: 2, dotSize: 4 },
@@ -64,12 +72,18 @@ export function PracticeDrawing({
 
 	// All completed strokes in infinite world space
 	const history = useRef<Stroke[]>([]);
+	const redoHistory = useRef<Stroke[]>([]);
 	const gesture = useRef<{ id: number; stroke: Stroke } | null>(null);
 	const changed = useRef(onChange);
 	changed.current = onChange;
+	const drawingState = useRef(onDrawing);
+	drawingState.current = onDrawing;
 
 	// Debounce timer for base64 PNG export
 	const exportTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+	useEffect(() => () => {
+		if (exportTimer.current) clearTimeout(exportTimer.current);
+	}, []);
 
 	// Mounted state for SSR portal safety
 	const [mounted, setMounted] = useState(false);
@@ -78,7 +92,7 @@ export function PracticeDrawing({
 	}, []);
 
 	// Tool states
-	const [activeTool, setActiveTool] = useState<"pen" | "eraser" | "pan">("pen");
+	const [activeTool, setActiveTool] = useState<"pen" | "highlighter" | "eraser" | "pan">("pen");
 	const activeToolRef = useRef(activeTool);
 	activeToolRef.current = activeTool;
 
@@ -119,13 +133,10 @@ export function PracticeDrawing({
 
 	// Multi-touch gestures (Two-finger pan and pinch zoom - touch only, never pen)
 	const activeTouches = useRef<Map<number, { x: number; y: number }>>(new Map());
-	const prevCentroid = useRef<{ x: number; y: number } | null>(null);
-	const prevDistance = useRef<number | null>(null);
 
 	// Single pointer Pan dragging
 	const isDraggingPan = useRef(false);
 	const lastPointerPos = useRef<{ x: number; y: number } | null>(null);
-	const rafId = useRef<number | null>(null);
 
 	// Get active canvas element depending on mode
 	function getActiveCanvas(): HTMLCanvasElement | null {
@@ -140,6 +151,18 @@ export function PracticeDrawing({
 		const r = canvas.getBoundingClientRect();
 		cachedRectRef.current = { left: r.left, top: r.top, width: r.width, height: r.height };
 		return cachedRectRef.current;
+	}
+	function navigate(before: ViewPoint[], after: ViewPoint[], rect: { width: number; height: number }) {
+		const origin = { x: rect.width / 2, y: rect.height / 2 };
+		const view = { x: panRef.current.x + origin.x, y: panRef.current.y + origin.y, zoom: zoomRef.current };
+		const next = before.length === 2 && after.length === 2
+			? pinchCamera(view, [before[0]!, before[1]!], [after[0]!, after[1]!],
+				value => Math.max(0.2, Math.min(4, value)))
+			: { ...view, x: view.x + after[0]!.x - before[0]!.x, y: view.y + after[0]!.y - before[0]!.y };
+		zoomRef.current = next.zoom;
+		panRef.current = { x: next.x - origin.x, y: next.y - origin.y };
+		setZoom(next.zoom);
+		setPan(panRef.current);
 	}
 
 	// Screen coordinates to World coordinates (using cached rect)
@@ -180,6 +203,18 @@ export function PracticeDrawing({
 		ctx.fillStyle = stroke.erase ? "rgba(0,0,0,1)" : stroke.color;
 		ctx.lineCap = "round";
 		ctx.lineJoin = "round";
+		if (stroke.highlight) {
+			ctx.globalAlpha = 0.28;
+			ctx.lineWidth = stroke.width * 3;
+			ctx.beginPath();
+			const first = stroke.points[0]!;
+			ctx.moveTo(first.x, first.y);
+			for (const point of stroke.points.slice(1)) ctx.lineTo(point.x, point.y);
+			if (stroke.points.length === 1) ctx.lineTo(first.x + 0.01, first.y);
+			ctx.stroke();
+			ctx.restore();
+			return;
+		}
 
 		stroke.points.slice(startIdx).forEach((pt, offset) => {
 			const i = startIdx + offset;
@@ -239,20 +274,56 @@ export function PracticeDrawing({
 		repaint();
 	}, [pan, zoom, isFullscreen]);
 
+	useEffect(() => {
+		const canvas = getActiveCanvas();
+		if (!canvas) return;
+		const unbind = bindInkSurface(canvas, {
+			drawing: () => !disabled,
+			penActive: () => gesture.current !== null && activePenId.current === gesture.current.id,
+			panWithOneFinger: () => !fingerRef.current || activeToolRef.current === "pan",
+			onPinchStart: () => {
+				if (!gesture.current) return;
+				gesture.current = null;
+				drawingState.current(exportTimer.current !== null);
+				repaint();
+			},
+			onNavigate: (before, after) => navigate(before, after, updateCachedRect(canvas)),
+		});
+		const finishOutside = (event: globalThis.PointerEvent) => {
+			if (event.pointerType === "pen" && activePenId.current === event.pointerId && event.target !== canvas)
+				finishStroke();
+		};
+		window.addEventListener("pointerup", finishOutside, true);
+		window.addEventListener("pointercancel", finishOutside, true);
+		return () => {
+			unbind();
+			window.removeEventListener("pointerup", finishOutside, true);
+			window.removeEventListener("pointercancel", finishOutside, true);
+		};
+	}, [isFullscreen, disabled]);
+
 	// Window resize handler
 	useEffect(() => {
 		function onResize() {
 			repaint();
 		}
+		const canvas = getActiveCanvas();
+		const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(onResize);
+		if (canvas) observer?.observe(canvas);
 		window.addEventListener("resize", onResize);
-		return () => window.removeEventListener("resize", onResize);
+		return () => {
+			observer?.disconnect();
+			window.removeEventListener("resize", onResize);
+		};
 	}, [isFullscreen]);
 
 	// Debounced background export to avoid stutter during pen drawing
 	function scheduleExport() {
 		if (exportTimer.current) clearTimeout(exportTimer.current);
+		drawingState.current(true);
 		exportTimer.current = setTimeout(() => {
-			performExport();
+			exportTimer.current = null;
+			try { performExport(); } finally { drawingState.current(gesture.current !== null); }
 		}, 250);
 	}
 
@@ -281,7 +352,8 @@ export function PracticeDrawing({
 			return;
 		}
 
-		const padding = 50;
+		const padding = history.current.reduce((max, stroke) =>
+			Math.max(max, stroke.width * (stroke.highlight ? 1.5 : 0.7)), 50);
 		const contentW = Math.max(100, Math.ceil(maxX - minX + padding * 2));
 		const contentH = Math.max(100, Math.ceil(maxY - minY + padding * 2));
 
@@ -328,12 +400,12 @@ export function PracticeDrawing({
 
 		// 1. APPLE PENCIL / STYLUS or MOUSE (Highest Priority)
 		if (event.pointerType === "pen" || event.pointerType === "mouse") {
-			activePenId.current = event.pointerId;
-			lastPenTime.current = Date.now();
 			// Discard any previous touch pointers so palm touches never trigger pinch zoom
 			activeTouches.current.clear();
-			prevCentroid.current = null;
-			prevDistance.current = null;
+			if (gesture.current) finishStroke();
+			activePenId.current = event.pointerId;
+			if (event.pointerType === "pen") lastPenTime.current = Date.now();
+			event.preventDefault();
 
 			// Dedicated Move/Pan mode
 			if (activeToolRef.current === "pan") {
@@ -343,16 +415,11 @@ export function PracticeDrawing({
 				return;
 			}
 
-			// Commit any pending gesture immediately so no strokes are lost in rapid succession
-			if (gesture.current) {
-				finishStroke();
-			}
-
 			// Drawing stroke
 			onDrawing(true);
 
 			const worldPt = screenToWorld(event.clientX, event.clientY, rect);
-			worldPt.pressure = event.pressure || 0.5;
+			worldPt.pressure = smoothInkPressure(event.pressure);
 
 			const isEraser = activeToolRef.current === "eraser";
 			const strokeWidth = isEraser ? eraserSizeRef.current : penWidthRef.current;
@@ -363,6 +430,7 @@ export function PracticeDrawing({
 					color: isEraser ? "rgba(0,0,0,1)" : colorRef.current,
 					width: strokeWidth,
 					erase: isEraser,
+					highlight: activeToolRef.current === "highlighter",
 					points: [worldPt],
 				},
 			};
@@ -377,52 +445,33 @@ export function PracticeDrawing({
 
 		// 2. TOUCH POINTER (Finger or Palm)
 		if (event.pointerType === "touch") {
-			// Palm rejection: If Apple Pencil is currently active OR was used recently, or large contact patch, ignore touch!
+			const navigating = !fingerRef.current || activeToolRef.current === "pan";
+			if (navigating && usesNativeInkNavigation()) return;
 			const isPalm = (event.width && event.width > 24) || (event.height && event.height > 24);
-			const penCooldown = !fingerRef.current ? 2500 : 1500;
-			if (activePenId.current !== null || Date.now() - lastPenTime.current < penCooldown || isPalm) {
+			if (activePenId.current !== null || (!navigating && (Date.now() - lastPenTime.current < 160 || isPalm))) {
 				return;
 			}
 
-			activeTouches.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+			activeTouches.current.set(event.pointerId, screenPoint(event, rect));
+			event.preventDefault();
+			try { event.currentTarget.setPointerCapture(event.pointerId); } catch {}
 
 			// Two-finger gesture (pan + pinch zoom)
 			if (activeTouches.current.size >= 2) {
-				// Never interrupt an active Apple Pencil stroke due to touch contact
 				if (gesture.current) {
-					return;
+					gesture.current = null;
+					drawingState.current(exportTimer.current !== null);
+					repaint();
 				}
-				const pts = Array.from(activeTouches.current.values());
-				const dist = Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y);
-				if (dist < 45) {
-					// Contacts too close to be two fingers (palm patch)
-					return;
-				}
-				isDraggingPan.current = false;
-				prevCentroid.current = { x: (pts[0]!.x + pts[1]!.x) / 2, y: (pts[0]!.y + pts[1]!.y) / 2 };
-				prevDistance.current = dist;
 				return;
 			}
-
-			// Dedicated Move/Pan mode with single touch
-			if (activeToolRef.current === "pan") {
-				isDraggingPan.current = true;
-				lastPointerPos.current = { x: event.clientX, y: event.clientY };
-				try { event.currentTarget.setPointerCapture(event.pointerId); } catch {}
-				return;
-			}
-
-			// Finger drawing gate (if finger drawing is OFF, reject touch input as accidental palm/hand)
-			if (!fingerRef.current) {
-				return;
-			}
+			if (navigating) return;
 
 			// Single finger drawing
-			try { event.currentTarget.setPointerCapture(event.pointerId); } catch {}
 			onDrawing(true);
 
 			const worldPt = screenToWorld(event.clientX, event.clientY, rect);
-			worldPt.pressure = event.pressure || 0.5;
+			worldPt.pressure = smoothInkPressure(event.pressure);
 
 			const isEraser = activeToolRef.current === "eraser";
 			const strokeWidth = isEraser ? eraserSizeRef.current : penWidthRef.current;
@@ -433,6 +482,7 @@ export function PracticeDrawing({
 					color: isEraser ? "rgba(0,0,0,1)" : colorRef.current,
 					width: strokeWidth,
 					erase: isEraser,
+					highlight: activeToolRef.current === "highlighter",
 					points: [worldPt],
 				},
 			};
@@ -461,42 +511,21 @@ export function PracticeDrawing({
 			}
 		}
 
-		// 1. TOUCH POINTER MOVE
 		if (event.pointerType === "touch") {
-			// Palm rejection: if pencil is active or was used recently, or large contact patch, ignore touch movements!
-			const isPalm = (event.width && event.width > 24) || (event.height && event.height > 24);
-			const penCooldown = !fingerRef.current ? 2500 : 1500;
-			if (activePenId.current !== null || Date.now() - lastPenTime.current < penCooldown || isPalm) {
+			if (activePenId.current !== null) return;
+			const previous = activeTouches.current.get(event.pointerId);
+			if (!previous) return;
+			const before = [...activeTouches.current.values()].slice(0, 2);
+			const point = screenPoint(event, rect);
+			activeTouches.current.set(event.pointerId, point);
+			if (before.length === 2) {
+				if (usesNativeInkNavigation()) return;
+				navigate(before, [...activeTouches.current.values()].slice(0, 2), rect);
 				return;
 			}
-
-			if (activeTouches.current.has(event.pointerId)) {
-				activeTouches.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-
-				// Two-finger pan & pinch zoom (batched via RAF)
-				if (activeTouches.current.size >= 2) {
-					const pts = Array.from(activeTouches.current.values());
-					const currCentroid = { x: (pts[0]!.x + pts[1]!.x) / 2, y: (pts[0]!.y + pts[1]!.y) / 2 };
-					const currDist = Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y);
-
-					if (!rafId.current) {
-						rafId.current = requestAnimationFrame(() => {
-							rafId.current = null;
-							if (prevCentroid.current) {
-								const dx = currCentroid.x - prevCentroid.current.x;
-								const dy = currCentroid.y - prevCentroid.current.y;
-								setPan((prev) => ({ x: prev.x + dx, y: prev.y + dy }));
-							}
-							if (prevDistance.current && prevDistance.current > 0) {
-								const factor = currDist / prevDistance.current;
-								setZoom((prev) => Math.min(4, Math.max(0.2, prev * factor)));
-							}
-							prevCentroid.current = currCentroid;
-							prevDistance.current = currDist;
-						});
-					}
-					return;
-				}
+			if (!gesture.current) {
+				if (!fingerRef.current || activeToolRef.current === "pan") navigate([previous], [point], rect);
+				return;
 			}
 		}
 
@@ -523,10 +552,16 @@ export function PracticeDrawing({
 
 		for (const s of rawPoints) {
 			const pt = screenToWorld(s.clientX, s.clientY, rect);
-			pt.pressure = s.pressure || 0.5;
+			const previous = stroke.points.at(-1)!;
+			if (pt.x === previous.x && pt.y === previous.y) continue;
+			pt.pressure = smoothInkPressure(s.pressure, event.pointerType === "pen" ? previous.pressure : undefined);
 			stroke.points.push(pt);
 		}
 
+		if (stroke.highlight) {
+			repaint();
+			return;
+		}
 		const ctx = canvas.getContext("2d");
 		if (ctx) {
 			applyTransform(ctx, canvas);
@@ -539,15 +574,11 @@ export function PracticeDrawing({
 			if (event.pointerType === "pen" || event.pointerType === "mouse") {
 				if (activePenId.current === event.pointerId) {
 					activePenId.current = null;
-					lastPenTime.current = Date.now();
+					if (event.pointerType === "pen") lastPenTime.current = Date.now();
 				}
 			} else if (event.pointerType === "touch") {
 				activeTouches.current.delete(event.pointerId);
-				// Palm rejection: If pen is active or used recently, ignore touch lift completely
-				const penCooldown = !fingerRef.current ? 2500 : 1500;
-				if (activePenId.current !== null || Date.now() - lastPenTime.current < penCooldown) {
-					return;
-				}
+				if (activePenId.current !== null) return;
 			}
 			try {
 				if (event.currentTarget && event.currentTarget.hasPointerCapture(event.pointerId)) {
@@ -557,11 +588,6 @@ export function PracticeDrawing({
 		} else {
 			activePenId.current = null;
 			activeTouches.current.clear();
-		}
-
-		if (activeTouches.current.size < 2) {
-			prevCentroid.current = null;
-			prevDistance.current = null;
 		}
 
 		if (isDraggingPan.current) {
@@ -578,21 +604,22 @@ export function PracticeDrawing({
 		// Discard single-point aborted gesture on pointercancel so no stray dot is committed
 		if (event?.type === "pointercancel" && gesture.current.stroke.points.length <= 1) {
 			gesture.current = null;
-			onDrawing(false);
+			drawingState.current(exportTimer.current !== null);
+			repaint();
 			return;
 		}
 
 		const canvas = getActiveCanvas();
 		const rect = cachedRectRef.current || (canvas ? updateCachedRect(canvas) : null);
-		if (event && rect) {
+		if (event?.type === "pointerup" && rect) {
 			const endPt = screenToWorld(event.clientX, event.clientY, rect);
-			endPt.pressure = event.pressure || 0.5;
 			const lastPt = gesture.current.stroke.points[gesture.current.stroke.points.length - 1];
 			if (!lastPt || Math.hypot(endPt.x - lastPt.x, endPt.y - lastPt.y) > 0.5) {
+				endPt.pressure = lastPt?.pressure ?? smoothInkPressure(event.pressure);
 				const startIdx = Math.max(0, gesture.current.stroke.points.length - 1);
 				gesture.current.stroke.points.push(endPt);
 				const ctx = canvas?.getContext("2d");
-				if (ctx && canvas) {
+				if (ctx && canvas && !gesture.current.stroke.highlight) {
 					applyTransform(ctx, canvas);
 					drawStrokeInWorld(ctx, gesture.current.stroke, startIdx);
 				}
@@ -600,7 +627,8 @@ export function PracticeDrawing({
 		}
 
 		// Ensure single-point fast taps/dots render correctly before storing
-		if (gesture.current.stroke.points.length === 1 && canvas) {
+		const highlight = gesture.current.stroke.highlight;
+		if (gesture.current.stroke.points.length === 1 && canvas && !highlight) {
 			const ctx = canvas.getContext("2d");
 			if (ctx) {
 				applyTransform(ctx, canvas);
@@ -610,8 +638,9 @@ export function PracticeDrawing({
 
 		history.current.push(gesture.current.stroke);
 		gesture.current = null;
+		redoHistory.current = [];
+		if (highlight) repaint();
 		setStrokeCount(history.current.length);
-		onDrawing(false);
 		scheduleExport();
 	}
 
@@ -622,7 +651,14 @@ export function PracticeDrawing({
 
 	function handleUndo() {
 		if (!history.current.length || disabled) return;
-		history.current.pop();
+		redoHistory.current.push(history.current.pop()!);
+		setStrokeCount(history.current.length);
+		repaint();
+		scheduleExport();
+	}
+	function handleRedo() {
+		if (disabled || !redoHistory.current.length) return;
+		history.current.push(redoHistory.current.pop()!);
 		setStrokeCount(history.current.length);
 		repaint();
 		scheduleExport();
@@ -631,6 +667,7 @@ export function PracticeDrawing({
 	function handleClear() {
 		if (!history.current.length || disabled) return;
 		history.current = [];
+		redoHistory.current = [];
 		setStrokeCount(0);
 		repaint();
 		scheduleExport();
@@ -704,6 +741,12 @@ export function PracticeDrawing({
 				<PencilIcon className="size-4" aria-hidden="true" />
 				<span>Pen</span>
 			</button>
+			<button type="button" role="radio" aria-checked={activeTool === "highlighter"}
+				className={`practice-tool-segment ${activeTool === "highlighter" ? "is-active" : ""}`}
+				onClick={() => setActiveTool("highlighter")} title="Highlighter">
+				<HighlighterIcon className="size-4" aria-hidden="true" />
+				<span>Highlighter</span>
+			</button>
 			<button
 				type="button"
 				role="radio"
@@ -732,7 +775,7 @@ export function PracticeDrawing({
 	/* ── Shared Size Presets Component ── */
 	const sizePresets = (
 		<div className="practice-size-presets" role="radiogroup" aria-label="Tool size presets">
-			{activeTool === "pen" &&
+			{(activeTool === "pen" || activeTool === "highlighter") &&
 				PEN_WIDTHS.map((w) => (
 					<button
 						key={w.value}
@@ -797,17 +840,22 @@ export function PracticeDrawing({
 					key={swatch}
 					type="button"
 					role="radio"
-					aria-checked={color === swatch && activeTool === "pen"}
-					className={`practice-color-swatch ${color === swatch && activeTool === "pen" ? "is-active" : ""}`}
+					aria-checked={color === swatch && (activeTool === "pen" || activeTool === "highlighter")}
+					className={`practice-color-swatch ${color === swatch && (activeTool === "pen" || activeTool === "highlighter") ? "is-active" : ""}`}
 					onClick={() => {
 						setColor(swatch);
-						if (activeTool !== "pen") setActiveTool("pen");
+						if (activeTool !== "pen" && activeTool !== "highlighter") setActiveTool("pen");
 					}}
 					title={`Ink color ${swatch}`}
 				>
 					<span className="practice-color-fill" style={{ backgroundColor: swatch }} />
 				</button>
 			))}
+			<input type="color" className="practice-custom-ink" aria-label="Custom ink color" value={color}
+				onChange={event => {
+					setColor(event.target.value);
+					if (activeTool === "eraser" || activeTool === "pan") setActiveTool("pen");
+				}} />
 		</div>
 	);
 
@@ -824,6 +872,10 @@ export function PracticeDrawing({
 					title="Undo"
 				>
 					<Undo2Icon className="size-4" aria-hidden="true" />
+				</button>
+				<button type="button" aria-label="Redo" disabled={disabled || !redoHistory.current.length}
+					className="practice-action-btn" onClick={handleRedo} title="Redo">
+					<Redo2Icon className="size-4" aria-hidden="true" />
 				</button>
 				<button
 					type="button"
@@ -1081,7 +1133,7 @@ export function PracticeDrawing({
 
 			{/* Inline Hint Footer */}
 			<footer className="practice-inline-footer">
-				<span>Pinch or 2-finger drag to pan & zoom · Unlimited canvas</span>
+				<span>{finger ? "Finger draws · Pinch to zoom" : "Pencil writes · One finger pans · Pinch to zoom"}</span>
 			</footer>
 
 			{error && <p role="alert" className="practice-error-banner">{error}</p>}

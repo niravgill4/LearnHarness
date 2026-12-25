@@ -3,15 +3,15 @@ export const MAX_LEARNER_IMAGE_BYTES = 25 * 1024 * 1024;
 export const MAX_LEARNER_IMAGE_PIXELS = 16_000_000;
 export const MAX_LEARNER_IMAGE_SIDE = 8192;
 
-function bounded(width: number, height: number): { width: number; height: number } {
-	if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) throw new Error("Invalid image dimensions");
-	if (width > MAX_LEARNER_IMAGE_SIDE || height > MAX_LEARNER_IMAGE_SIDE || width * height > MAX_LEARNER_IMAGE_PIXELS) {
-		throw new Error("Image exceeds 16 megapixels or 8192 pixels per side; provide a smaller image");
-	}
-	return { width, height };
-}
-
-export function checkImageDimensions(bytes: Uint8Array, mime: string): { width: number; height: number } {
+export function checkImageDimensions(bytes: Uint8Array, mime: string,
+	limit = { pixels: MAX_LEARNER_IMAGE_PIXELS, side: MAX_LEARNER_IMAGE_SIDE }): { width: number; height: number } {
+	const bounded = (width: number, height: number): { width: number; height: number } => {
+		if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) throw new Error("Invalid image dimensions");
+		if (width > limit.side || height > limit.side || width * height > limit.pixels) {
+			throw new Error(`Image exceeds ${limit.pixels / 1_000_000} megapixels or ${limit.side} pixels per side; provide a smaller image`);
+		}
+		return { width, height };
+	};
 	const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 	try {
 		if (mime === "image/png") return bounded(b.readUInt32BE(16), b.readUInt32BE(20));

@@ -62,18 +62,25 @@ try {
 	assert.deepEqual(await page.evaluate(() => {
 		const editor = document.querySelector(".nb-text-block .tiptap");
 		const rejected = type => !editor.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }));
+		const sheet = document.querySelector(".nb-ink");
+		const rect = sheet.getBoundingClientRect();
+		const target = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
 		return {
 			cleared: getSelection().isCollapsed && document.activeElement !== editor,
 			locked: document.querySelector(".nb-title").readOnly,
 			selectstart: rejected("selectstart"),
 			contextmenu: rejected("contextmenu"),
+			touchstart: !sheet.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, cancelable: true })),
+			inputPlane: target === sheet,
 		};
-	}), { cleared: true, locked: true, selectstart: true, contextmenu: true });
+	}), { cleared: true, locked: true, selectstart: true, contextmenu: true, touchstart: true, inputPlane: true });
 	await page.evaluate(() => [...document.querySelectorAll(".nb-tools button")].find(button => button.textContent === "Write").click());
 	await page.waitForSelector('.nb-text-block [contenteditable="true"]');
 	assert.equal(await page.$eval(".nb-title", element => element.readOnly), false);
 	assert.equal(await page.$eval(".nb-text-block .tiptap", element =>
 		element.dispatchEvent(new Event("contextmenu", { bubbles: true, cancelable: true }))), true);
+	assert.equal(await page.$eval(".nb-text-block .tiptap", element =>
+		element.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, cancelable: true }))), true);
 	const camera = () => page.$eval(".nb-viewport", (e) => JSON.parse(e.dataset.camera));
 	const send = async (events) =>
 		page.evaluate((events) => {
@@ -114,9 +121,50 @@ try {
 	await page.evaluate(() =>
 		[...document.querySelectorAll(".nb-tools button")].find((e) => e.textContent === "Draw").click(),
 	);
+	// Use the browser's touch input path as well as the synthetic pointer
+	// cases below so native touch suppression can't silently break pinch.
+	const touch = await page.createCDPSession();
+	const sheet = await page.$(".nb-viewport");
+	const box = await sheet.boundingBox();
+	const x = Math.round(box.x + box.width / 2);
+	const y = Math.round(box.y + box.height / 2);
+	await page.evaluate(() => {
+		Object.defineProperty(navigator, "platform", { configurable: true, value: "MacIntel" });
+		Object.defineProperty(navigator, "maxTouchPoints", { configurable: true, value: 5 });
+	});
+	const oneFinger = (type, dx) => touch.send("Input.dispatchTouchEvent", {
+		type,
+		touchPoints: type === "touchEnd" ? [] : [{ x: x + dx, y, id: 3 }],
+	});
+	const drawPan = (await camera()).x;
+	await oneFinger("touchStart", 0);
+	await oneFinger("touchMove", 55);
+	await oneFinger("touchEnd", 0);
+	await page.waitForFunction(before => JSON.parse(document.querySelector(".nb-viewport").dataset.camera).x > before + 30, {}, drawPan);
+	const pinch = (type, span) => touch.send("Input.dispatchTouchEvent", {
+		type,
+		touchPoints: type === "touchEnd" ? [] : [{ x: x - span, y, id: 1 }, { x: x + span, y, id: 2 }],
+	});
+	const drawZoom = (await camera()).zoom;
+	await pinch("touchStart", 45);
+	await pinch("touchMove", 75);
+	await pinch("touchMove", 108);
+	await pinch("touchEnd", 0);
+	await page.waitForFunction(before => JSON.parse(document.querySelector(".nb-viewport").dataset.camera).zoom > before, {}, drawZoom);
 	await page.click(".nb-ink-options summary");
 	await page.click(".nb-ink-options input[type=checkbox]");
 	await page.click(".nb-ink-options summary");
+	const fingerZoom = (await camera()).zoom;
+	await pinch("touchStart", 108);
+	await pinch("touchMove", 75);
+	await pinch("touchMove", 48);
+	await pinch("touchEnd", 0);
+	await page.waitForFunction(before => JSON.parse(document.querySelector(".nb-viewport").dataset.camera).zoom < before, {}, fingerZoom);
+	await touch.detach();
+	await page.evaluate(() => {
+		delete navigator.platform;
+		delete navigator.maxTouchPoints;
+	});
 	await send([
 		["pointerdown", 3, 100, 300],
 		["pointermove", 3, 120, 320],

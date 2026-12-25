@@ -5,9 +5,9 @@ import { FileSymlinkIcon, XIcon } from "lucide-react";
 import { directoryReferencePath, quoteFilePath } from "@/src/core";
 import { appendToPrimaryInput } from "@/components/dictation";
 import { INSERT_FILE_PATHS_EVENT } from "@/components/path-input";
-import { processAttachmentFiles } from "@/lib/file-attachments";
+import { collectDroppedAttachments, processAttachmentFiles } from "@/lib/file-attachments";
 
-export const BROWSER_NOTICE = "Local file paths can only be attached in the desktop app. You can paste a full path instead.";
+export const BROWSER_NOTICE = "No files could be attached. Try a PDF, PowerPoint (.pptx), Word (.docx), Excel (.xlsx), image, or text file.";
 
 /** The content area only: the sidebar is deliberately outside this zone.
  * Existing files stay where they are; only quoted path strings enter drafts. */
@@ -70,12 +70,20 @@ export function FilePathDropZone({ children, className, onContentRoot }: {
 				clearDrag();
 				const resolve = window.lh?.getPathForFile;
 				if (!resolve) {
-					const focused = document.activeElement?.closest<HTMLElement>("[data-file-path-input]");
-					if (focused) {
-						const { imageCount, textCount } = await processAttachmentFiles(event.dataTransfer.files, focused);
-						if (imageCount > 0 || textCount > 0) return;
-					}
-					setNotice(BROWSER_NOTICE);
+					const selector = "[data-file-path-input]";
+					const zone = event.currentTarget;
+					const hovered = event.target instanceof Element ? event.target.closest<HTMLElement>(selector) : null;
+					const focused = document.activeElement?.closest<HTMLElement>(selector);
+					const editor = hovered ?? (focused && zone.contains(focused) ? focused : null)
+						?? zone.querySelector<HTMLElement>(`[data-testid="composer"] ${selector}`);
+					if (!editor) { setNotice("Open a study composer to attach files."); return; }
+					const { files, skipped, limited } = await collectDroppedAttachments(event.dataTransfer);
+					if (!editor.isConnected) return;
+					const { imageCount, textCount, errors } = await processAttachmentFiles(files, editor);
+					const attached = imageCount + textCount;
+					const omitted = skipped + files.length - attached;
+					setNotice(errors.length ? errors.join(" ") : !attached ? BROWSER_NOTICE : limited || omitted
+						? `Attached ${attached}. Some items were skipped or exceeded the drop limits.` : "");
 					return;
 				}
 				// Inspect only the dropped item's type, never traverse its entries.
@@ -113,7 +121,7 @@ export function FilePathDropZone({ children, className, onContentRoot }: {
 				<div data-testid="file-path-drop-indicator" className="pointer-events-none absolute inset-2 z-50 flex items-center justify-center rounded-xl border-2 border-dashed border-primary bg-background/85 p-6 text-center backdrop-blur-sm">
 					<div className="flex max-w-md flex-col items-center gap-3">
 						<FileSymlinkIcon className="size-8 text-primary" aria-hidden />
-						<span className="font-ui text-sm">{window.lh?.getPathForFile ? "Drop to attach file paths" : "Drop files or images to attach in desktop app or browser"}</span>
+						<span className="font-ui text-sm">{window.lh?.getPathForFile ? "Drop to attach file paths" : "Drop files or a folder to attach"}</span>
 					</div>
 				</div>
 			)}

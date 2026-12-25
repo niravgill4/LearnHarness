@@ -1,14 +1,12 @@
 import { Type } from "typebox";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { serverExecute } from "../tool-execute.ts";
-import { safeFetch } from "./safe-fetch.ts";
+import { readPage } from "../../../lib/isolated-parse.ts";
+import { readBody, safeFetch } from "./safe-fetch.ts";
 // The search-hit shape lives in the core port since the search wave
 // (2026-09-20); this alias keeps callers churn-free.
 import type { SearchHit as WebSearchResult, SearchProvider } from "../../core/search.ts";
 export type { WebSearchResult };
-import { Readability } from "@mozilla/readability";
-import { parseHTML } from "linkedom";
-import TurndownService from "turndown";
 
 /**
  * Server-side web tools for the researcher sub-agent — a minimal port of the
@@ -44,12 +42,12 @@ const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
 const MAX_CONTENT_CHARS = 40_000;
 const MIN_USEFUL_CONTENT = 200;
 
-const turndown = new TurndownService({ headingStyle: "atx", codeBlockStyle: "fenced" });
-
 function truncate(text: string): string {
 	if (text.length <= MAX_CONTENT_CHARS) return text;
 	return `${text.slice(0, MAX_CONTENT_CHARS)}\n\n[Truncated at ${MAX_CONTENT_CHARS} characters]`;
 }
+
+const readText = async (response: Response) => new TextDecoder().decode(await readBody(response, MAX_RESPONSE_BYTES));
 
 /** Jina Reader fallback for JS-rendered pages (no deps — plain fetch). */
 async function fetchViaJina(url: string): Promise<string | null> {
@@ -59,7 +57,7 @@ async function fetchViaJina(url: string): Promise<string | null> {
 			signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
 		});
 		if (!res.ok) return null;
-		const content = await res.text();
+		const content = await readText(res);
 		const marker = "Markdown Content:";
 		const start = content.indexOf(marker);
 		if (start < 0) return null;
@@ -69,15 +67,6 @@ async function fetchViaJina(url: string): Promise<string | null> {
 	} catch {
 		return null;
 	}
-}
-
-function htmlToMarkdown(html: string): { title: string; content: string } | null {
-	const { document } = parseHTML(html);
-	const article = new Readability(document as unknown as Document).parse();
-	if (!article?.content) return null;
-	const markdown = turndown.turndown(article.content);
-	if (markdown.trim().length < MIN_USEFUL_CONTENT) return null;
-	return { title: article.title ?? "", content: markdown };
 }
 
 async function fetchAndExtract(url: string): Promise<string> {
@@ -105,14 +94,11 @@ async function fetchAndExtract(url: string): Promise<string> {
 	if (/image\/|audio\/|video\/|zip|octet-stream/.test(contentType)) {
 		throw new Error(`Unsupported content type: ${contentType.split(";")[0]}`);
 	}
-	const length = Number(resp.headers.get("content-length") ?? 0);
-	if (length > MAX_RESPONSE_BYTES) throw new Error("Response too large");
-
-	const text = await resp.text();
+	const text = await readText(resp);
 	if (!contentType.includes("html")) return `${sourceLine}\n\n${truncate(text)}`; // plain text / markdown / code
 
-	const extracted = htmlToMarkdown(text);
-	if (extracted) {
+	const extracted = await readPage(text);
+	if (extracted && extracted.content.trim().length >= MIN_USEFUL_CONTENT) {
 		const header = extracted.title ? `# ${extracted.title}\n\n${sourceLine}\n\n---\n\n` : `${sourceLine}\n\n---\n\n`;
 		return header + truncate(extracted.content);
 	}
