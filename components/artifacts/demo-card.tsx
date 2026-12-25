@@ -1,13 +1,13 @@
 "use client";
 
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { DownloadIcon } from "lucide-react";
 import { Toggle } from "@/components/settings/controls";
 import { InvertDiscIcon } from "@/components/artifacts/invert-disc";
 import { ChatActionsContext } from "@/components/chat";
 import { downloadFile, slugFilename } from "@/components/artifacts/download";
 import { DispatchCard } from "@/components/artifacts/dispatch-card";
-import { parseDemoObservation, demoObservationText, type ArtifactPartProps, type DemoResult, type DemoObservation } from "@/src/core";
+import { buildDemoSrcDoc, DEMO_BRIDGE_SCRIPT, downloadableDemo, isSimDocument, parseDemoObservation, demoObservationText, type ArtifactPartProps, type DemoResult, type DemoObservation } from "@/src/core";
 
 /**
  * Demo artifact card (W6): while the part is input-available, a job activity
@@ -15,8 +15,8 @@ import { parseDemoObservation, demoObservationText, type ArtifactPartProps, type
  * runs in a SANDBOXED iframe (sandbox="allow-scripts", no allow-same-origin →
  * no access to app storage/cookies/DOM).
  *
- * The bridge script (contracts.ts "Demo iframe bridge") is auto-injected into
- * every demo by buildDemoSrcDoc — never the model's job: ResizeObserver →
+ * The bridge script (contracts.ts "Demo iframe bridge") and, for simulations,
+ * the engine are added to every demo by buildDemoSrcDoc (src/core/demo-document) — never the model's job: ResizeObserver →
  * postMessage {type:"demo-resize",height} (parent sizes the iframe) and
  * window.onerror → {type:"demo-error",message} (error chip on the card, with
  * a "Send to teacher" button that feeds the error back into the lesson — the
@@ -28,45 +28,7 @@ import { parseDemoObservation, demoObservationText, type ArtifactPartProps, type
 
 // ─── bridge injection + message handling (pure, testable) ───────────────────
 
-export const DEMO_BRIDGE_SCRIPT = `<script>(function(){
-var send=function(m){try{parent.postMessage(m,"*")}catch(e){}};
-var post=function(){
-var b=document.body;
-if(!b){send({type:"demo-resize",height:document.documentElement.scrollHeight});return}
-var h=Math.max(b.scrollHeight,b.getBoundingClientRect().height);
-var cs=getComputedStyle(b);
-h+=(parseFloat(cs.marginTop)||0)+(parseFloat(cs.marginBottom)||0);
-send({type:"demo-resize",height:Math.ceil(h)})
-};
-if(typeof ResizeObserver!=="undefined"){new ResizeObserver(post).observe(document.documentElement)}
-window.addEventListener("resize",post);
-window.addEventListener("load",post);
-window.addEventListener("error",function(e){send({type:"demo-error",message:e.message||String(e)})});
-var report=function(observation){send({type:"demo-observation",observation:observation})};
-window.cognera=Object.freeze({reportObservation:report});
-var capture=function(){
-var parameters=Object.create(null);
-Array.prototype.slice.call(document.querySelectorAll("input,select,textarea"),0,24).forEach(function(e,i){
-if(e.disabled||/^(password|hidden|file|submit|button|reset)$/i.test(e.type||""))return;
-var label=e.getAttribute("aria-label")||(e.labels&&e.labels[0]&&e.labels[0].textContent)||e.name||e.id||("Control "+(i+1));
-label=label.trim().slice(0,100);if(!label||label==="__proto__"||label==="constructor"||label==="prototype")return;
-parameters[label]=/^(checkbox|radio)$/i.test(e.type)?e.checked:String(e.value).slice(0,240)
-});
-var results=Array.prototype.slice.call(document.querySelectorAll("output,[data-cognera-result]"),0,8).map(function(e){return (e.textContent||"").trim()}).join("; ").slice(0,1200);
-if(Object.keys(parameters).length||results)report({parameters:parameters,result:results})
-};
-var scheduled;var schedule=function(){clearTimeout(scheduled);scheduled=setTimeout(capture,150)};
-document.addEventListener("input",schedule);document.addEventListener("change",schedule);document.addEventListener("click",schedule);
-setTimeout(capture,200);
-setTimeout(post,50);
-setTimeout(post,400);
-})();</script>`;
-
-/** Inject the bridge before </body> (or at the end of a body-less document). */
-export function buildDemoSrcDoc(html: string): string {
-	if (/<\/body>/i.test(html)) return html.replace(/<\/body>/i, `${DEMO_BRIDGE_SCRIPT}</body>`);
-	return `${html}${DEMO_BRIDGE_SCRIPT}`;
-}
+export { buildDemoSrcDoc, DEMO_BRIDGE_SCRIPT };
 
 export interface DemoBridgeState {
 	height: number | null;
@@ -146,6 +108,13 @@ export function DemoOutputCard({
 	);
 }
 
+const isAppDark = () => document.documentElement.classList.contains("dark");
+function watchTheme(changed: () => void): () => void {
+	const observer = new MutationObserver(changed);
+	observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+	return () => observer.disconnect();
+}
+
 function DemoFrame({
 	title,
 	html,
@@ -178,7 +147,17 @@ function DemoFrame({
 			body: JSON.stringify({ input: { messageId, inverted: next } }),
 		}).catch(() => {});
 	};
-	const srcDoc = useMemo(() => buildDemoSrcDoc(html), [html]);
+	// Simulations have a real dark version, so they follow the app and the
+	// switch picks the other one. Free pages keep the brightness filter.
+	const simulation = isSimDocument(html);
+	const appDark = useSyncExternalStore(watchTheme, isAppDark, () => false);
+	const dark = simulation && appDark !== inverted;
+	const firstDark = useRef(dark);
+	const srcDoc = useMemo(() => buildDemoSrcDoc(html, { dark: firstDark.current }), [html]);
+	const sendTheme = useCallback(() => {
+		if (simulation) iframeRef.current?.contentWindow?.postMessage({ type: "cognera-theme", dark }, "*");
+	}, [simulation, dark]);
+	useEffect(sendTheme, [sendTheme]);
 
 	useEffect(() => {
 		const onMessage = (event: MessageEvent) => {
@@ -213,7 +192,7 @@ function DemoFrame({
 						type="button"
 						aria-label="Download demo as HTML"
 						title="Download as HTML"
-						onClick={() => downloadFile(`${slugFilename(title)}.html`, html, "text/html")}
+						onClick={() => downloadFile(`${slugFilename(title)}.html`, downloadableDemo(html), "text/html")}
 						data-testid="demo-download"
 						className="grid size-9 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 					>
@@ -235,20 +214,21 @@ function DemoFrame({
 				// but never touch the app's storage, cookies, or DOM.
 				sandbox="allow-scripts"
 				srcDoc={srcDoc}
+				onLoad={sendTheme}
 				// scrolling OFF (owner, 2026-10-07): the bridge auto-sizes the
 				// iframe to its content, so an internal scrollbar can only appear
 				// before the first resize lands — and a scrollable iframe TRAPS
 				// the wheel (session scrolling stalls over the demo). With
 				// scrolling disabled the wheel chains straight to the session.
 				scrolling="no"
-				className="mt-3 w-full rounded-2xl border border-border bg-white"
+				className={`mt-3 w-full rounded-2xl border border-border ${simulation ? "bg-background" : "bg-white"}`}
 				// content-box: the bridge reports the CONTENT height — with the
 				// preflight's border-box the 2px border would eat into it and clip
 				// the bottom of the demo (smoke finding, 2026-10-07).
 				style={{
 					height: state.height ?? 360,
 					boxSizing: "content-box",
-					filter: inverted ? "invert(1) hue-rotate(180deg)" : undefined,
+					filter: inverted && !simulation ? "invert(1) hue-rotate(180deg)" : undefined,
 				}}
 				data-testid="demo-iframe"
 			/>

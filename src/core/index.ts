@@ -114,3 +114,4 @@ export * from "./reading-pace.ts";
 export * from "./demo-observations.ts";
 export { cloudMode } from "./cloud-mode.ts";
 export { CLOUD_UNAVAILABLE } from "./cloud-routes.ts";
+export { buildDemoSrcDoc, DEMO_BRIDGE_SCRIPT, downloadableDemo, isSimDocument } from "./demo-document.ts";

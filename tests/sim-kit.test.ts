@@ -1,0 +1,158 @@
+/** The simulation engine: what it accepts, what it refuses, and building with any kind of model. */
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { describe, it } from "node:test";
+import { createFauxCore, fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "@earendil-works/pi-ai";
+import type { PiEngine } from "../src/agent/models.ts";
+import { runDemoBuilder } from "../src/agent/subagents/demo-builder.ts";
+import { cleanSimCode, draftFromText } from "../src/agent/subagents/demo-draft.ts";
+import type { HeadlessApi } from "../src/agent/subagents/headless.ts";
+import { checkSimCode } from "../src/agent/subagents/sim-check.ts";
+import { SIM_EXAMPLE_FORMULA, SIM_EXAMPLE_MOTION } from "../src/agent/subagents/sim-guide.ts";
+import { buildDemoSrcDoc, downloadableDemo, isSimDocument, simCode, simDocument } from "../src/core/demo-document.ts";
+import { format, Sim } from "../src/sim-kit/model.ts";
+
+const problems = async (code: string, requireTest = false) => (await checkSimCode(code, { requireTest })).problems.join("\n");
+
+describe("simulation checks (script sandbox, no browser)", () => {
+	it("the bundled engine matches its source", () => {
+		const run = spawnSync(process.execPath, ["scripts/build-sim-kit.mjs", "--check"], { encoding: "utf8" });
+		assert.equal(run.status, 0, run.stderr);
+	});
+	for (const [name, code] of Object.entries({ motion: SIM_EXAMPLE_MOTION, formula: SIM_EXAMPLE_FORMULA })) it(`passes the ${name} example that models are shown`, async () => {
+		const report = await checkSimCode(code, { requireTest: true });
+		assert.deepEqual(report.problems, []);
+		assert.equal(report.tests.passed, 1);
+	});
+	it("explains each common mistake in words a model can act on", async () => {
+		const cases: [string, RegExp][] = [
+			["sim({ draw(c) { while (true) {} } })", /never finishes/],
+			["sim({ view: { x: [0, 10], y: [0, 10] }, draw(c) { c.circle([400, 300], 20) } })", /Nothing is visible.*view units, not pixels/],
+			["sim({ controls: { a: { min: 0, max: 1 } }, draw(c) { c.dot([c.s.q, 1]) } })", /dot\(\): center/],
+			["sim({ controls: { a: { min: 0, max: 3 } }, draw(c) { c.dot([1, 1]) } })", /control "A" changes nothing/],
+			["sim({ setup: () => ({ x: 0 }), step(c) { }, draw(c) { c.dot([c.s.x, 1]) } })", /does not change while it plays/],
+			["sim({ draw(c) { c.dot([1, 1]) }, onTick() {} })", /Unknown field "onTick"/],
+			["sim({\n draw(c) { c.dot([1 1]) } })", /line 2/],
+			["const x = 1;", /never called sim/],
+			["sim({ controls: { a: { min: 1, max: 3 } }, readouts: { Twice: (c) => c.p.a * 3 }, draw(c) { c.dot([c.p.a, 0]) }, tests: [{ set: { a: 2 }, expect: { Twice: 4 } }] })", /Test 1 failed.*"Twice" was 6, expected 4/],
+		];
+		for (const [code, expected] of cases) assert.match(await problems(code), expected, code);
+		assert.match(await problems("sim({ draw(c) { c.dot([1, 1]) } })", true), /Add tests/);
+	});
+	it("has no way out of the sandbox", async () => {
+		for (const name of ["process", "require", "fetch", "XMLHttpRequest", "globalThis.document"]) assert.match(await problems(`if (typeof ${name} !== "undefined") throw new Error("reachable"); sim({ draw(c) { c.dot([1, 1]) } })`), /^$/, name);
+		assert.notEqual(await problems('import("node:fs").then((fs) => fs); sim({ draw(c) { throw new Error("still checked") } })'), "");
+	});
+	it("a heavy script can't use up the server's memory", async () => {
+		assert.notEqual(await problems("const a = []; for (;;) a.push(new Array(1e5).fill(1)); sim({ draw(c) {} })"), "");
+		assert.equal(await problems(SIM_EXAMPLE_FORMULA), "", "the next check starts clean");
+	});
+});
+
+describe("simulation model", () => {
+	it("accepts the loose shapes that models write", () => {
+		const sim = new Sim({
+			parameters: [{ name: "mass", label: "Mass (kg)", min: "1", max: "5", default: 2 }, { id: "mode", options: { a: "First", b: "Second" } }],
+			outputs: [{ name: "Double", value: (c: any) => c.params.mass * 2 }],
+			update(c: any) { c.state.x = c.time; }, init: () => ({ x: 0 }), render(c: any) { c.line(0, 0, 1, 1); c.text("hi", 1, 1); c.circle(1, 2, 3, "red"); },
+		});
+		assert.deepEqual(sim.settings(), { "Mass (kg)": 2, mode: undefined, Mode: "a" }.Mode ? { "Mass (kg)": 2, Mode: "a" } : {});
+		assert.equal(sim.value(sim.spec.readouts[0]!), 4);
+		assert.deepEqual(sim.frame().map((s) => s.kind), ["path", "text", "disc"]);
+	});
+	it("learns which controls need a fresh start", () => {
+		const sim = new Sim({ controls: { a: { min: 0, max: 9 }, b: { min: 0, max: 9 } }, setup: (c: any) => ({ x: c.p.a }), step(c: any) { c.s.x += c.p.b; }, draw(c: any) { c.dot([c.s.x, 0]); } });
+		assert.equal(sim.set("a", 1), true);
+		assert.equal(sim.set("b", 1), false);
+	});
+	it("repeats a random run exactly after a reset", () => {
+		const sim = new Sim({ setup: () => ({ x: 0 }), step(c: any) { c.s.x += Math.random(); }, draw(c: any) { c.dot([c.s.x, 0]); } });
+		const run = () => { sim.reset(); for (let i = 0; i < 20; i++) sim.tick(); return sim.s.x; };
+		assert.equal(run(), run());
+	});
+	it("formats values for people", () => {
+		assert.deepEqual([0, 3.14159, 42.123, 12345.6, 0.00001234, true].map((v) => format(v)), ["0.00", "3.14", "42.1", "12,346", "1.23 × 10⁻⁵", "Yes"]);
+	});
+});
+
+describe("simulation document", () => {
+	it("stores only the script, and adds the engine when it is shown or downloaded", () => {
+		const html = simDocument("A <b> & c", "sim({ about: '</script><!--', draw(c) {} })");
+		assert.ok(html.length < 500);
+		assert.ok(isSimDocument(html));
+		assert.match(simCode(html), /^sim\(\{/);
+		assert.equal(html.match(/<\/script>/g)!.length, 1, "the script can't close its own element");
+		const shown = buildDemoSrcDoc(html, { dark: true });
+		assert.match(shown, /data-theme="dark"/);
+		assert.match(shown, /default-src 'none'/, "a simulation has no network access");
+		assert.ok(downloadableDemo(html).length > 30_000);
+		assert.equal(downloadableDemo("<p>free page</p>"), "<p>free page</p>");
+	});
+});
+
+describe("finding the demo in a reply", () => {
+	const call = "sim({ draw(c) { c.dot([1, 1]); } });";
+	for (const [name, text] of Object.entries({
+		fence: `Here you go:\n\`\`\`js\n${call}\n\`\`\`\nTry it!`, "unclosed fence": `\`\`\`javascript\n${call}`, "script tag": `\`\`\`html\n<html><body><script>\n${call}\n</script></body></html>\n\`\`\``,
+		"no fence": `Sure.\n${call}\nThis draws a dot.`, "escaped twice": JSON.stringify(`// demo\n${call}`), "after thinking": `<think>sim({ bad</think>\n\`\`\`\n${call}\n\`\`\``, "bare object": "```js\n{ draw(c) { c.dot([1, 1]); } }\n```",
+	})) it(name, async () => {
+		const draft = draftFromText(text);
+		assert.equal(draft?.kind, "sim");
+		assert.equal(await problems((draft as { code: string }).code), "");
+	});
+	it("leaves plain words and working code alone", () => {
+		assert.equal(draftFromText("I cannot build this."), null);
+		assert.equal(cleanSimCode(`const g = 9.81;\n${call}\nfunction later() {}`), `const g = 9.81;\n${call}\nfunction later() {}`);
+	});
+});
+
+describe("building with any model", () => {
+	const none: HeadlessApi = { available: () => false, unavailableReason: () => "no browser", runDemo: async () => { throw new Error("no browser"); }, renderSvg: async () => { throw new Error("no"); }, renderPdfPages: async () => [] };
+	const GOOD = "sim({ controls: { a: { min: 1, max: 3 } }, draw(c) { c.dot([c.p.a, 1]); } });";
+	const BAD = "sim({ draw(c) { c.dot([c.s.nope, 1]); } });";
+	const tool = (toolName: string, args: Record<string, unknown>, id: string) => fauxAssistantMessage([fauxToolCall(toolName, args as never, { id })], { stopReason: "toolUse" });
+	function engine(steps: FauxResponseStep[], onCall?: (context: any) => void): PiEngine {
+		const faux = createFauxCore({ tokenSize: { min: 64, max: 64 } });
+		faux.setResponses(steps);
+		return { model: faux.getModel(), streamFn: (m: any, c: any, o: any) => { onCall?.(c); return faux.streamSimple(m, c, o); } } as PiEngine;
+	}
+	const brief = { title: "T", brief: "b" };
+
+	it("with tools: fixes one part, stops as soon as it passes, and needs no browser", async () => {
+		let calls = 0;
+		const result = await runDemoBuilder(brief, { headless: none, engine: engine([tool("write_sim", { code: BAD }, "1"), tool("edit_demo", { find: "c.s.nope", replace: "c.t" }, "2"), fauxAssistantMessage("unused")], () => calls++) });
+		assert.match(simCode(result.html), /c\.dot\(\[c\.t, 1\]\)/);
+		assert.equal(calls, 2);
+	});
+	it("without tool support: asks for plain text instead", async () => {
+		const seen: number[] = [];
+		const result = await runDemoBuilder(brief, { headless: none, engine: engine([
+			fauxAssistantMessage([], { stopReason: "error", errorMessage: "400 registry/model does not support tools" }),
+			fauxAssistantMessage("```js\n" + BAD + "\n```"), fauxAssistantMessage("```js\n" + GOOD + "\n```"),
+		], (c) => seen.push(c.messages.length)) });
+		assert.equal(simCode(result.html), GOOD);
+		assert.match(result.notes!, /Controls: A/);
+	});
+	it("uses code that a model wrote in its reply instead of calling the tool", async () => {
+		const result = await runDemoBuilder(brief, { headless: none, engine: engine([fauxAssistantMessage("Here:\n```js\n" + GOOD + "\n```")]) });
+		assert.equal(simCode(result.html), GOOD);
+	});
+	it("keeps the last version that passed", async () => {
+		const page = "<!doctype html><html><body><p>works</p></body></html>";
+		const headless: HeadlessApi = { ...none, available: () => true, unavailableReason: () => null, runDemo: async (html) => html.includes("broken") ? { consoleErrors: ["x"], pageErrors: [], failedRequests: [], ok: false } : { consoleErrors: [], pageErrors: [], failedRequests: [], ok: true } };
+		const result = await runDemoBuilder(brief, { headless, maxSteps: 2, engine: engine([tool("write_demo", { html: page }, "1"), tool("write_demo", { html: page.replace("works", "broken") }, "2")]) });
+		assert.equal(result.html, page);
+	});
+	it("does not retry a refused key", async () => {
+		let calls = 0;
+		const result = await runDemoBuilder(brief, { headless: none, engine: engine([fauxAssistantMessage([], { stopReason: "error", errorMessage: "401 invalid api key" }), fauxAssistantMessage("no")], () => calls++) });
+		assert.equal(result.html, "");
+		assert.equal(calls, 1);
+		assert.match(result.notes!, /invalid api key/);
+	});
+	it("a model that repeats one mistake is moved on, and a wrong simulation is never delivered", async () => {
+		const result = await runDemoBuilder(brief, { headless: none, maxTextRounds: 1, engine: engine([...Array.from({ length: 4 }, (_, i) => tool("write_sim", { code: BAD }, String(i))), fauxAssistantMessage("```js\n" + BAD + "\n```")]) });
+		assert.equal(result.html, "");
+		assert.match(result.notes!, /^FAILED: the demo never passed its checks after 5 attempts/);
+	});
+});

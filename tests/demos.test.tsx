@@ -213,10 +213,11 @@ describe("demo bridge", () => {
 		assert.match(srcDoc, /<canvas id="c">/);
 	});
 
-	it("appends the bridge when the document has no </body>", () => {
-		const srcDoc = buildDemoSrcDoc("<div>fragment demo</div>");
-		assert.match(srcDoc, /demo-resize/);
-		assert.ok(srcDoc.endsWith("</script>"));
+	it("puts the bridge before the demo's own code, so its first error is seen", () => {
+		const srcDoc = buildDemoSrcDoc("<!DOCTYPE html>\n<script>const s = '</body>';</script><div>fragment demo</div>");
+		assert.match(srcDoc, /^<!doctype html><script>/);
+		assert.ok(srcDoc.indexOf("demo-error") < srcDoc.indexOf("const s"));
+		assert.match(srcDoc, /const s = '<\/body>'/, "text inside the demo's scripts is left alone");
 		assert.match(srcDoc, /fragment demo/);
 	});
 
@@ -649,9 +650,10 @@ describe("demo builder (fake model + fake headless)", () => {
 		assert.equal(result.html, GOOD_HTML, "delivers the FIXED html");
 		assert.equal(result.tested, true);
 		assert.equal(result.notes, "Drag the damping slider to see the oscillation decay.");
-		assert.equal(headless.demoRuns.length, 2, "ran the broken demo, then the fixed one — no extra verification needed");
-		assert.ok(activities.some((a) => a.startsWith("run_demo: 1 console error")), `activity recorded per iteration: ${activities.join(" | ")}`);
-		assert.ok(activities.includes("run_demo: clean"), "clean run recorded in activity");
+		assert.equal(headless.demoRuns.length, 4, "every write and every run_demo is a real check");
+		assert.ok(headless.demoRuns.every((html) => html === buildDemoSrcDoc(BROKEN_HTML) || html === buildDemoSrcDoc(GOOD_HTML)), "tests the exact document the learner gets");
+		assert.ok(activities.some((a) => a.startsWith("checked: fixing Uncaught ReferenceError")), `activity recorded per iteration: ${activities.join(" | ")}`);
+		assert.ok(activities.includes("checked: works"), "clean run recorded in activity");
 	});
 
 	it("verifies headlessly even when the model forgets run_demo before finishing", async () => {
@@ -679,11 +681,12 @@ describe("demo builder (fake model + fake headless)", () => {
 		assert.match(result.notes ?? "", /ReferenceError/);
 	});
 
-	it("fails fast with a clear message when no Chrome is available (never skips testing)", async () => {
-		const model = scriptedModel([{ text: "should never be reached" }]);
-		const result = await runDemoBuilder({ title: "T", brief: "b" }, { engine: model, headless: noChromeHeadless() });
+	it("never delivers a free page that no browser could test", async () => {
+		const page = "```html\n" + GOOD_HTML + "\n```";
+		const model = scriptedModel([{ text: page }, { text: page }, { text: page }]);
+		const result = await runDemoBuilder({ title: "T", brief: "b" }, { engine: model, headless: noChromeHeadless(), maxTextRounds: 2 });
 		assert.equal(result.html, "");
-		assert.match(result.notes ?? "", /^FAILED: .*Chrome/);
+		assert.match(result.notes ?? "", /^FAILED: /);
 	});
 
 	it("fails when the model never writes a demo", async () => {

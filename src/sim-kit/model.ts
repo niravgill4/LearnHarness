@@ -1,0 +1,240 @@
+/**
+ * The simulation itself, without a page: it reads the author's description,
+ * keeps the state and advances time in fixed steps. Mistakes that AI authors
+ * commonly make are either repaired here or reported with the exact fix.
+ */
+import { createPen, type Pen, type Shape, type Vec } from "./shapes.ts";
+
+export type Value = number | boolean | string;
+export interface Control { id: string; label: string; unit: string; type: "range" | "toggle" | "choice" | "button"; value: Value; min: number; max: number; step: number; options: { value: Value; label: string }[]; press?: (c: Ctx) => void }
+export interface Ctx extends Pen { p: Record<string, any>; s: any; t: number; dt: number; random: () => number; [key: string]: any }
+type Fn = (c: Ctx, ...rest: any[]) => any;
+export interface Graph { title: string; xLabel: string; yLabel: string; series: { name: string; color: string; f: Fn }[]; curve: boolean; x?: any; y?: any; marker?: Fn; seconds: number }
+export interface Readout { label: string; unit: string; f: Fn; digits?: number }
+export interface Step { title: string; say: string; set: Record<string, Value>; play?: boolean; restart?: boolean }
+export interface Test { set: Record<string, Value>; after: number; expect: Record<string, number | string | boolean>; within?: number }
+export interface Drag { at: Fn; move: (c: Ctx, x: number, y: number) => void; label: string; color: string }
+export interface Spec {
+	about: string; assumptions: string; view: any; three: boolean; controls: Control[]; presets: { name: string; set: Record<string, Value> }[];
+	setup?: Fn; step?: Fn; draw?: Fn; readouts: Readout[]; graphs: Graph[]; steps: Step[]; tests: Test[]; drags: Drag[];
+	until?: Fn; duration?: number; dt: number; autoplay: boolean; speed: number;
+}
+
+export const SERIES = ["blue", "orange", "teal", "yellow", "pink", "green", "purple", "red"];
+const list = (v: any): any[] => (Array.isArray(v) ? v : v && typeof v === "object" ? Object.entries(v).map(([id, x]) => (x && typeof x === "object" && !Array.isArray(x) ? { id, ...x } : { id, bare: x })) : []);
+const words = (id: string) => { const s = String(id).replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase(); return s.charAt(0).toUpperCase() + s.slice(1); };
+/** "Range (m)" becomes a label and a unit. */
+const withUnit = (label: string, unit?: unknown): [string, string] => { const m = /^(.*\S)\s*[([]([^()[\]]{1,12})[)\]]$/.exec(label); return typeof unit === "string" ? [label, unit] : m ? [m[1]!, m[2]!] : [label, ""]; };
+const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const niceStep = (min: number, max: number) => { const raw = (max - min) / 100; const base = 10 ** Math.floor(Math.log10(raw)); return Number((base * [1, 2, 5, 10].find((m) => base * m >= raw * 0.999)!).toPrecision(6)); };
+const fnOr = (name: string, v: unknown): Fn | undefined => { if (v === undefined || v === null) return undefined; if (typeof v !== "function") throw new Error(`${name} must be a function, for example ${name}(c) { ... }`); return v as Fn; };
+
+function control(raw: any): Control {
+	const id = String(raw.id ?? raw.key ?? raw.name ?? raw.label ?? "");
+	if (!id) throw new Error("Every control needs a name: controls: { mass: { label: \"Mass\", min: 1, max: 10, value: 2 } }");
+	if (raw.bare !== undefined) { const b = raw.bare; raw = Array.isArray(b) && b.length >= 2 && b.every(finite) ? { min: b[0], max: b[1], value: b[2] } : Array.isArray(b) ? { options: b } : { value: b }; }
+	const [label, unit] = withUnit(String(raw.label ?? words(id)), raw.unit ?? raw.units);
+	const base = { id, label, unit, min: 0, max: 1, step: 1, options: [] as Control["options"] };
+	const press = raw.press ?? raw.onClick ?? raw.action;
+	if (typeof press === "function") return { ...base, type: "button", value: false, press };
+	const given = raw.value ?? raw.default ?? raw.initial ?? raw.defaultValue;
+	const options = raw.options ?? raw.choices;
+	if (options) {
+		const opts = (Array.isArray(options) ? options : Object.entries(options).map(([value, l]) => ({ value, label: l }))).map((o: any) => o && typeof o === "object" ? { value: o.value ?? o.id ?? o.label, label: String(o.label ?? o.name ?? o.value) } : { value: o as Value, label: String(o) });
+		if (!opts.length) throw new Error(`Control "${id}" has an empty options list`);
+		return { ...base, type: "choice", options: opts, value: opts.find((o) => o.value === given)?.value ?? opts[0]!.value };
+	}
+	if (typeof given === "boolean" || raw.type === "checkbox" || raw.type === "toggle") return { ...base, type: "toggle", value: !!given };
+	const min = Number(raw.min ?? (finite(given) ? Math.min(0, given) : 0)), max = Number(raw.max ?? (finite(given) && given > 0 ? given * 2 : NaN));
+	if (!finite(min) || !finite(max) || max <= min) throw new Error(`Control "${id}" needs min and max numbers with max above min, got min ${raw.min} and max ${raw.max}`);
+	const value = finite(Number(given)) && given !== undefined ? Math.min(max, Math.max(min, Number(given))) : (min + max) / 2;
+	const step = Number(raw.step);
+	return { ...base, type: "range", min, max, step: finite(step) && step > 0 && step <= max - min ? step : niceStep(min, max), value };
+}
+
+const KNOWN = new Set(["title", "about", "description", "assumptions", "view", "controls", "parameters", "params", "presets", "setup", "init", "step", "update", "draw", "render", "readouts", "outputs", "graphs", "graph", "charts", "steps", "guide", "tests", "checks", "drag", "drags", "until", "duration", "dt", "autoplay", "speed", "notes"]);
+
+export function readSpec(raw: any): Spec {
+	if (!raw || typeof raw !== "object") throw new Error("sim() needs one object: sim({ controls: {...}, draw(c) {...} })");
+	const unknown = Object.keys(raw).filter((k) => !KNOWN.has(k));
+	if (unknown.length) throw new Error(`Unknown field ${unknown.map((k) => `"${k}"`).join(", ")} in sim({...}). Allowed: about, assumptions, view, controls, presets, setup, step, draw, readouts, graphs, steps, drag, until, duration, dt, speed, autoplay, tests. Put shared constants and helper functions above the sim() call.`);
+	const controls = list(raw.controls ?? raw.parameters ?? raw.params).map(control);
+	const ids = new Set(controls.map((c) => c.id));
+	const settings = (where: string, set: any): Record<string, Value> => {
+		const out: Record<string, Value> = {};
+		for (const [k, v] of Object.entries(set ?? {})) {
+			const c = controls.find((x) => x.id === k || x.label.toLowerCase() === k.toLowerCase());
+			if (!c) throw new Error(`${where} sets "${k}", but there is no control with that name. Controls: ${[...ids].join(", ") || "none"}`);
+			out[c.id] = v as Value;
+		}
+		return out;
+	};
+	const readouts = list(raw.readouts ?? raw.outputs).map((r): Readout => {
+		const f = r.bare ?? r.value ?? r.get ?? r.f; const [label, unit] = withUnit(String(r.label ?? r.name ?? words(r.id)), r.unit ?? r.units);
+		if (typeof f !== "function") throw new Error(`Readout "${label}" must be a function: readouts: { "${label}": (c) => c.s.x }`);
+		return { label, unit, f, digits: finite(r.digits) ? r.digits : undefined };
+	});
+	const rawGraphs = raw.graphs ?? raw.graph ?? raw.charts;
+	const graphs = (Array.isArray(rawGraphs) ? rawGraphs : rawGraphs ? (rawGraphs.lines || rawGraphs.curves || rawGraphs.curve ? [rawGraphs] : list(rawGraphs)) : []).map((g: any, i: number): Graph => {
+		const curve = !!(g.curves ?? g.curve); let lines = g.curves ?? g.curve ?? g.lines ?? g.series ?? g.bare;
+		if (typeof lines === "function") lines = { [String(g.yLabel ?? g.title ?? g.id ?? "Value")]: lines };
+		const series = list(lines).map((l, j) => ({ name: String(l.label ?? l.name ?? l.id), color: l.color ?? SERIES[j % SERIES.length]!, f: l.bare ?? l.value ?? l.y ?? l.f }));
+		if (!series.length || series.some((s) => typeof s.f !== "function")) throw new Error(`Graph ${i + 1} needs lines (values over time) or curves (functions of x): { title: "Height", lines: { "Height (m)": (c) => c.s.y } }`);
+		return { title: String(g.title ?? g.id ?? series[0]!.name), xLabel: String(g.xLabel ?? (curve ? "x" : "Time (s)")), yLabel: String(g.yLabel ?? ""), series: series.slice(0, 8), curve, x: g.x, y: g.y, marker: fnOr("marker", g.marker), seconds: finite(g.seconds) ? g.seconds : 12 };
+	});
+	const steps = (raw.steps ?? raw.guide ?? []).map((s: any, i: number): Step => typeof s === "string" ? { title: "", say: s, set: {} } : { title: String(s.title ?? ""), say: String(s.say ?? s.text ?? s.body ?? ""), set: settings(`Step ${i + 1}`, s.set), play: s.play, restart: s.restart });
+	const tests = (raw.tests ?? raw.checks ?? []).map((t: any, i: number): Test => {
+		if (!t || typeof t.expect !== "object") throw new Error(`Test ${i + 1} needs expect: { set: { angle: 45 }, after: 2, expect: { "Range": 40.8 }, within: 0.5 }`);
+		const expect: Test["expect"] = {};
+		for (const [k, v] of Object.entries(t.expect)) {
+			const r = readouts.find((x) => x.label.toLowerCase() === withUnit(k)[0].toLowerCase());
+			if (!r) throw new Error(`Test ${i + 1} expects "${k}", but there is no readout with that name. Readouts: ${readouts.map((x) => x.label).join(", ") || "none"}`);
+			expect[r.label] = v as number;
+		}
+		return { set: settings(`Test ${i + 1}`, t.set), after: Math.max(0, Number(t.after ?? 0)), expect, within: finite(t.within) ? Math.abs(t.within) : undefined };
+	});
+	const drags = (Array.isArray(raw.drag ?? raw.drags) ? raw.drag ?? raw.drags : raw.drag ?? raw.drags ? [raw.drag ?? raw.drags] : []).map((d: any): Drag => {
+		if (typeof d?.at !== "function" || typeof d?.move !== "function") throw new Error("Each drag needs at and move: { label: \"Bob\", at: (c) => [c.s.x, c.s.y], move(c, x, y) { c.p.angle = Math.atan2(y, x) } }");
+		return { at: d.at, move: d.move, label: String(d.label ?? "Handle"), color: d.color ?? "orange" };
+	});
+	const draw = fnOr("draw", raw.draw ?? raw.render);
+	if (!draw && !graphs.length) throw new Error("sim({...}) needs a draw(c) function");
+	const view = raw.view ?? {};
+	return {
+		about: String(raw.about ?? raw.description ?? ""), assumptions: String(raw.assumptions ?? raw.notes ?? ""), view, three: typeof view === "object" && !!view.z,
+		controls, presets: list(raw.presets).filter((x) => x.bare === undefined).map((x, i) => ({ name: String(x.name ?? x.label ?? x.id), set: settings(`Preset ${i + 1}`, x.set ?? Object.fromEntries(Object.entries(x).filter(([k]) => !["id", "name", "label"].includes(k)))) })),
+		setup: fnOr("setup", raw.setup ?? raw.init), step: fnOr("step", raw.step ?? raw.update), draw, readouts, graphs, steps, tests, drags,
+		until: fnOr("until", raw.until), duration: finite(raw.duration) && raw.duration > 0 ? raw.duration : undefined,
+		dt: finite(raw.dt) && raw.dt > 0 ? Math.min(raw.dt, 0.1) : 1 / 120, autoplay: raw.autoplay !== false, speed: finite(raw.speed) && raw.speed > 0 ? raw.speed : 1,
+	};
+}
+
+const randomFrom = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let r = Math.imul(seed ^ (seed >>> 15), 1 | seed); r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r; return ((r ^ (r >>> 14)) >>> 0) / 4294967296; };
+
+export interface Bounds { x: Vec; y: Vec; z?: Vec }
+
+export class Sim {
+	readonly spec: Spec;
+	readonly p: Record<string, any> = {};
+	s: any = {};
+	t = 0;
+	done = false;
+	seed = 1;
+	/** Learned by watching which fields the author's functions read. */
+	readsTime = false;
+	usesRandom = false;
+	readonly startsFrom = new Set<string>();
+	readonly trails = new Map<string, { t: number; p: Vec }[]>();
+	private shapes: Shape[] = [];
+	private rng = randomFrom(1);
+	private range: Bounds = { x: [-1, 1], y: [-1, 1] };
+	private auto?: Bounds;
+	private readonly ctx: Ctx;
+	private inSetup = false;
+
+	constructor(raw: unknown) {
+		this.spec = readSpec(raw);
+		for (const c of this.spec.controls) if (c.type !== "button") this.p[c.id] = c.value;
+		const self = this;
+		const watched = new Proxy(this.p, {
+			get(target, key) { if (self.inSetup && typeof key === "string" && key in target) self.startsFrom.add(key); return target[key as string]; },
+			set(target, key, value) { const c = self.spec.controls.find((x) => x.id === key); if (!c) throw new Error(`c.p.${String(key)} is not a control. Keep changing values in c.s.`); target[c.id] = self.fit(c, value); return true; },
+		});
+		// The shape list is swapped per frame, so the pen writes through a stable proxy array.
+		const sink = new Proxy([] as Shape[], { get: (_, k) => (k === "length" ? self.shapes.length : k === "push" ? (x: Shape) => self.shapes.push(x) : (self.shapes as any)[k]) });
+		const pen = createPen(sink, () => self.range, this.trails, () => self.t);
+		this.ctx = Object.create(null, Object.getOwnPropertyDescriptors({
+			...pen, dt: this.spec.dt,
+			random: () => { self.usesRandom = true; return self.rng(); },
+		})) as Ctx;
+		const get = (keys: string[], g: () => unknown, set?: (v: any) => void) => { for (const k of keys) Object.defineProperty(this.ctx, k, { get: g, set, enumerable: true, configurable: true }); };
+		get(["p", "params", "controls"], () => watched);
+		get(["s", "state"], () => self.s, (v) => { self.s = v; });
+		get(["t", "time"], () => { self.readsTime = true; return self.t; });
+		get(["view"], () => self.range);
+		this.reset();
+	}
+
+	private fit(c: Control, value: any): Value {
+		if (c.type === "range") { const n = Number(value); if (!Number.isFinite(n)) throw new Error(`Control "${c.id}" was set to ${value}`); return Math.min(c.max, Math.max(c.min, n)); }
+		if (c.type === "toggle") return !!value;
+		const o = c.options.find((x) => x.value === value || x.label === value || String(x.value) === String(value));
+		if (!o) throw new Error(`Control "${c.id}" has no option ${JSON.stringify(value)}. Options: ${c.options.map((x) => JSON.stringify(x.value)).join(", ")}`);
+		return o.value;
+	}
+	private call<T>(where: string, f: () => T): T {
+		const native = Math.random; Math.random = this.ctx.random;
+		try { return f(); }
+		catch (error) { const e = error as Error; if (e && typeof e === "object" && !(e as any).simWhere) { try { (e as any).simWhere = where; e.message = `in ${where}: ${e.message}`; } catch { /* frozen error */ } } throw e; }
+		finally { Math.random = native; }
+	}
+	/** Assign a control. True when the run has to start again from setup(). */
+	set(id: string, value: any): boolean {
+		const c = this.spec.controls.find((x) => x.id === id); if (!c) return false;
+		const next = this.fit(c, value); if (this.p[id] === next) return false;
+		this.p[id] = next; return this.startsFrom.has(id);
+	}
+	reset(seed = this.seed): void {
+		this.seed = seed; this.rng = randomFrom(seed); this.t = 0; this.done = false; this.trails.clear();
+		this.inSetup = true;
+		this.s = {};
+		try { const made = this.call("setup", () => this.spec.setup?.(this.ctx)); if (made && typeof made === "object") this.s = made; }
+		finally { this.inSetup = false; }
+	}
+	/** Advance by one fixed step. */
+	tick(): void {
+		if (this.done) return;
+		if (this.spec.step) { const r = this.call("step", () => this.spec.step!(this.ctx)); if (r && typeof r === "object") this.s = r; else if (r === false) this.done = true; }
+		this.t += this.spec.dt;
+		if (this.spec.duration !== undefined && this.t >= this.spec.duration - 1e-9) this.done = true;
+		if (this.spec.until && this.call("until", () => this.spec.until!(this.ctx))) this.done = true;
+	}
+	press(c: Control): void { this.call(`controls.${c.id}`, () => c.press!(this.ctx)); }
+	drag(d: Drag, x: number, y: number): void { this.call(`drag "${d.label}"`, () => d.move(this.ctx, x, y)); }
+	handle(d: Drag): Vec { const v = this.call(`drag "${d.label}"`, () => d.at(this.ctx)); if (!Array.isArray(v) || !v.every(finite)) throw new Error(`drag "${d.label}" at() must return [x, y]`); return v; }
+	frame(): Shape[] {
+		this.range = this.bounds(); this.shapes = [];
+		if (this.spec.draw) this.call("draw", () => this.spec.draw!(this.ctx));
+		return this.shapes;
+	}
+	value(r: Readout): Value { const v = this.call(`readout "${r.label}"`, () => r.f(this.ctx)); if (!v || typeof v !== "object" || !("value" in v)) return v; if (!r.unit && typeof v.unit === "string") r.unit = v.unit; return v.value; }
+	sample(g: Graph, i: number, x?: number): number { return Number(this.call(`graph "${g.title}"`, () => g.curve ? g.series[i]!.f(x as any, this.ctx) : g.series[i]!.f(this.ctx))); }
+	marker(g: Graph): Vec | null { const v = g.marker && this.call(`graph "${g.title}" marker`, () => g.marker!(this.ctx)); return Array.isArray(v) && v.every(finite) ? v : null; }
+	/** Ranges may be fixed pairs, functions of c, or left out and measured. */
+	resolve(value: any, name: string): Vec | undefined {
+		const v = typeof value === "function" ? this.call(name, () => value(this.ctx)) : value;
+		if (v === undefined || v === null || v === "auto" || v === true) return undefined;
+		if (!Array.isArray(v) || v.length !== 2 || !v.every(finite) || v[0]! >= v[1]!) throw new Error(`${name} must be [min, max] with max above min, got ${JSON.stringify(v)}`);
+		return v;
+	}
+	bounds(): Bounds {
+		const view = typeof this.spec.view === "function" ? this.call("view", () => this.spec.view(this.ctx)) ?? {} : this.spec.view;
+		const x = this.resolve(view.x, "view.x"), y = this.resolve(view.y, "view.y"), z = this.resolve(view.z, "view.z");
+		if (x && y) return { x, y, ...(this.spec.three ? { z: z ?? [-1, 1] } : {}) };
+		const auto = this.auto ??= this.measure(x, y);
+		return { x: x ?? auto.x, y: y ?? auto.y, ...(this.spec.three ? { z: z ?? [-1, 1] } : {}) };
+	}
+	/** No view given: draw the first seconds on a copy and fit around them. */
+	private measure(x?: Vec, y?: Vec): Bounds {
+		const keep = { s: this.s, t: this.t, done: this.done, rng: this.rng, trails: [...this.trails] }; const b = { x: [Infinity, -Infinity], y: [Infinity, -Infinity] };
+		this.range = { x: x ?? [-10, 10], y: y ?? [-10, 10] };
+		try {
+			this.reset();
+			for (let i = 0; i <= 480 && !this.done; i++) {
+				if (i % 40 === 0) { this.shapes = []; if (this.spec.draw) this.call("draw", () => this.spec.draw!(this.ctx)); for (const q of this.shapes) for (const pt of q.kind === "path" ? q.pts : [q.at]) { const r = q.kind === "disc" && !q.px ? q.r : 0; b.x = [Math.min(b.x[0]!, pt[0]! - r), Math.max(b.x[1]!, pt[0]! + r)]; b.y = [Math.min(b.y[0]!, pt[1]! - r), Math.max(b.y[1]!, pt[1]! + r)]; } }
+				this.tick();
+			}
+		} finally { this.s = keep.s; this.t = keep.t; this.done = keep.done; this.rng = keep.rng; this.trails.clear(); for (const [k, v] of keep.trails) this.trails.set(k, v); this.shapes = []; }
+		const pad = (r: Vec): Vec => { if (!Number.isFinite(r[0]!) || !Number.isFinite(r[1]!)) return [-10, 10]; const m = Math.max((r[1]! - r[0]!) * 0.1, 0.5); return [r[0]! - m, r[1]! + m]; };
+		return { x: pad(b.x), y: pad(b.y) };
+	}
+	get animated(): boolean { return !!this.spec.step || this.readsTime || this.spec.graphs.some((g) => !g.curve); }
+	settings(): Record<string, Value> { return Object.fromEntries(this.spec.controls.filter((c) => c.type !== "button").map((c) => [c.unit ? `${c.label} (${c.unit})` : c.label, this.p[c.id]])); }
+}
+
+export function format(v: Value | undefined, digits?: number): string {
+	if (typeof v === "boolean") return v ? "Yes" : "No"; if (typeof v !== "number") return String(v ?? "");
+	if (!Number.isFinite(v)) return "–"; if (digits !== undefined) return v.toFixed(Math.min(8, Math.max(0, digits))); const a = Math.abs(v);
+	if (a !== 0 && (a >= 1e6 || a < 1e-3)) { const [m, e] = v.toExponential(2).split("e"); return `${m} × 10${[...String(Number(e))].map((d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(d)] ?? "⁻").join("")}`; }
+	return a >= 1000 ? Math.round(v).toLocaleString("en-US") : a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : v.toFixed(2);
+}

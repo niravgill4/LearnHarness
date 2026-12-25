@@ -1,0 +1,138 @@
+/**
+ * The drawing vocabulary of a simulation. Every call records a plain shape in
+ * world units; nothing here touches a canvas. The page paints the list, and
+ * the checker reads the same list to prove that something visible was drawn.
+ */
+
+export type Vec = number[];
+export interface Style {
+	color?: string;
+	fill?: string | boolean;
+	width?: number;
+	dash?: boolean;
+	opacity?: number;
+	label?: string;
+	size?: number;
+}
+export type Shape =
+	| { kind: "path"; pts: Vec[]; closed: boolean; stroke?: string; fill?: string; width: number; dash: boolean; arrow: boolean; opacity: number; shade?: number }
+	| { kind: "disc"; at: Vec; r: number; px: boolean; stroke?: string; fill?: string; width: number; ball: boolean; opacity: number }
+	| { kind: "text"; at: Vec; text: string; size: number; color: string; align: "left" | "center" | "right"; dy: number; dx: number };
+
+const MAX_SHAPES = 20_000;
+const isNum = (v: unknown): v is number => typeof v === "number";
+
+function show(value: unknown): string {
+	if (typeof value === "function") return "a function";
+	try { return JSON.stringify(value)?.slice(0, 60) ?? String(value); } catch { return String(value); }
+}
+
+function vec(fn: string, name: string, value: unknown): Vec {
+	const v = Array.isArray(value) ? value : value && typeof value === "object" && "x" in value
+		? [(value as any).x, (value as any).y, ...("z" in value ? [(value as any).z] : [])]
+		: null;
+	if (!v || v.length < 2 || v.length > 3 || !v.every(isNum)) throw new Error(`${fn}(): ${name} must be a point like [x, y], got ${show(value)}`);
+	const bad = v.findIndex((n) => !Number.isFinite(n));
+	if (bad >= 0) throw new Error(`${fn}(): ${name} has a ${"xyz"[bad]} coordinate that is ${v[bad]}. Check for division by zero or an undefined value.`);
+	return v as Vec;
+}
+function num(fn: string, name: string, value: unknown): number {
+	if (!isNum(value) || !Number.isFinite(value)) throw new Error(`${fn}(): ${name} must be a finite number, got ${show(value)}`);
+	return value;
+}
+/** Models often write line(x1, y1, x2, y2). Fold leading number pairs into points. */
+function fold(args: unknown[], points: number): unknown[] {
+	const out: unknown[] = [];
+	let rest = [...args];
+	while (out.length < points && isNum(rest[0]) && isNum(rest[1])) { out.push([rest[0], rest[1]]); rest = rest.slice(2); }
+	return [...out, ...rest];
+}
+const styleOf = (value: unknown): Style => typeof value === "string" ? { color: value } : value && typeof value === "object" ? value as Style : {};
+
+export function createPen(shapes: Shape[], range: () => { x: Vec; y: Vec }, trails: Map<string, { t: number; p: Vec }[]>, now: () => number) {
+	const push = (shape: Shape) => {
+		if (shapes.length >= MAX_SHAPES) throw new Error(`draw() made more than ${MAX_SHAPES} shapes in one frame. Draw fewer.`);
+		shapes.push(shape);
+	};
+	const paint = (o: Style, filled: boolean) => {
+		const color = o.color ?? (typeof o.fill === "string" ? o.fill : "blue");
+		const fill = o.fill === false ? undefined : typeof o.fill === "string" ? o.fill : o.fill === true || filled ? color : undefined;
+		return { stroke: filled && !o.width ? undefined : color, fill, width: o.width ?? 2.5, dash: !!o.dash, opacity: o.opacity ?? 1 };
+	};
+	const label = (o: Style, at: Vec, dy = -12, dx = 0) => { if (o.label) push({ kind: "text", at, text: String(o.label), size: 14, color: "ink", align: dx > 0 ? "left" : "center", dy, dx }); };
+	const path = (fn: string, points: unknown, o: Style, closed: boolean, filled: boolean, arrow = false) => {
+		if (!Array.isArray(points)) throw new Error(`${fn}(): the first argument must be a list of points, got ${show(points)}`);
+		if (points.length < 2) return;
+		push({ kind: "path", pts: points.map((p, i) => vec(fn, `point ${i}`, p)), closed, arrow, ...paint(o, filled) });
+	};
+	const mid = (a: Vec, b: Vec) => a.map((n, i) => (n + (b[i] ?? 0)) / 2);
+	const pen = {
+		line(...args: unknown[]) { const [a, b, o] = fold(args, 2); const s = styleOf(o); const p = vec("line", "from", a), q = vec("line", "to", b); path("line", [p, q], s, false, false); label(s, mid(p, q)); },
+		arrow(...args: unknown[]) { const [a, b, o] = fold(args, 2); const s = styleOf(o); const p = vec("arrow", "from", a), q = vec("arrow", "to", b); path("arrow", [p, q], s, false, false, true); label(s, q, q[1]! >= p[1]! ? -12 : 18); },
+		path(points: unknown, o?: unknown) { path("path", points, styleOf(o), false, false); },
+		polygon(points: unknown, o?: unknown) { path("polygon", points, styleOf(o), true, true); },
+		rect(...args: unknown[]) {
+			const [c, w, h, o] = fold(args, 1); const s = styleOf(o); const [x, y] = vec("rect", "corner", c) as [number, number];
+			const W = num("rect", "width", w), H = num("rect", "height", h);
+			path("rect", [[x, y], [x + W, y], [x + W, y + H], [x, y + H]], s, true, true); label(s, [x + W / 2, Math.max(y, y + H)]);
+		},
+		circle(...args: unknown[]) {
+			const [c, r, o] = fold(args, 1); const s = styleOf(o); const at = vec("circle", "center", c);
+			push({ kind: "disc", at, r: Math.abs(num("circle", "radius", r)), px: false, ball: false, ...paint(s, true) }); label(s, [at[0]!, at[1]! + Math.abs(r as number), ...at.slice(2)]);
+		},
+		ball(...args: unknown[]) {
+			const [c, r, o] = fold(args, 1); const s = styleOf(o); const at = vec("ball", "center", c);
+			push({ kind: "disc", at, r: Math.abs(num("ball", "radius", r)), px: false, ball: true, ...paint(s, true) }); label(s, [at[0]!, at[1]! + Math.abs(r as number), ...at.slice(2)]);
+		},
+		dot(...args: unknown[]) {
+			const [c, o] = fold(args, 1); const s = styleOf(o); const at = vec("dot", "center", c); const r = s.size ?? 6;
+			push({ kind: "disc", at, r: num("dot", "size", r), px: true, ball: false, ...paint(s, true) }); label(s, at, -r - 7);
+		},
+		text(...args: unknown[]) {
+			if (typeof args[0] === "string" && args.length > 1) { const [str, ...rest] = args; const [at, o] = fold(rest, 1); args = [at, str, o]; }
+			const [at, str, o] = fold(args, 1); const s = styleOf(o) as Style & { align?: "left" | "center" | "right" };
+			push({ kind: "text", at: vec("text", "position", at), text: String(str ?? ""), size: Math.min(40, Math.max(12, s.size ?? 15)), color: s.color ?? "ink", align: s.align ?? "center", dy: 0, dx: 0 });
+		},
+		spring(...args: unknown[]) {
+			const [a, b, o] = fold(args, 2); const s = styleOf(o) as Style & { coils?: number; thickness?: number };
+			const p = vec("spring", "from", a), q = vec("spring", "to", b); const dx = q[0]! - p[0]!, dy = q[1]! - p[1]!; const len = Math.hypot(dx, dy) || 1e-9;
+			const { x, y } = range(); const amp = s.thickness ?? Math.min(x[1]! - x[0]!, y[1]! - y[0]!) * 0.03; const coils = Math.min(60, Math.max(2, s.coils ?? 10));
+			const pts: Vec[] = [p]; for (let i = 0; i <= coils * 2; i++) { const f = 0.1 + 0.8 * i / (coils * 2); const side = i === 0 || i === coils * 2 ? 0 : i % 2 ? 1 : -1; pts.push([p[0]! + dx * f - dy / len * amp * side, p[1]! + dy * f + dx / len * amp * side]); }
+			pts.push(q); path("spring", pts, s, false, false); label(s, mid(p, q), -18);
+		},
+		curve(f: unknown, o?: unknown) {
+			if (typeof f !== "function") throw new Error(`curve(): the first argument must be a function like x => Math.sin(x), got ${show(f)}`);
+			const s = styleOf(o) as Style & { from?: number; to?: number; under?: boolean }; const { x, y } = range(); const from = s.from ?? x[0]!, to = s.to ?? x[1]!; const n = 240;
+			let run: Vec[] = []; const flush = () => { if (run.length > 1) { if (s.under) path("curve", [[run[0]![0]!, 0], ...run, [run.at(-1)![0]!, 0]], { color: s.color, opacity: 0.18 * (s.opacity ?? 1) }, true, true); path("curve", run, { ...s, fill: false }, false, false); } run = []; };
+			const limit = (y[1]! - y[0]!) * 20; let last: Vec | undefined; let defined = 0;
+			for (let i = 0; i <= n; i++) { const X = from + (to - from) * i / n; const Y = f(X); if (isNum(Y) && Number.isFinite(Y)) { defined++; if (Math.abs(Y) < Math.abs(y[1]!) + Math.abs(y[0]!) + limit) { run.push([X, Y]); last = [X, Y]; } else flush(); } else flush(); }
+			flush(); if (!defined) throw new Error("curve(): the function returned no finite number anywhere between " + from + " and " + to);
+			if (last) label(s, last);
+		},
+		angle(center: unknown, radius: unknown, from: unknown, to: unknown, o?: unknown) {
+			const s = styleOf(o); const c = vec("angle", "center", center) as [number, number]; const r = num("angle", "radius", radius), a = num("angle", "from", from), b = num("angle", "to", to);
+			path("angle", Array.from({ length: 33 }, (_, i) => { const t = a + (b - a) * i / 32; return [c[0] + r * Math.cos(t), c[1] + r * Math.sin(t)]; }), s, false, false);
+			if (s.label) push({ kind: "text", at: [c[0] + r * 1.35 * Math.cos((a + b) / 2), c[1] + r * 1.35 * Math.sin((a + b) / 2)], text: s.label, size: 14, color: "ink", align: "center", dy: 0, dx: 0 });
+		},
+		trail(name: unknown, point: unknown, o?: unknown) {
+			if (typeof name !== "string") { o = point; point = name; name = "trail"; }
+			const s = styleOf(o) as Style & { seconds?: number }; const at = vec("trail", "point", point); const key = String(name); const t = now(); let list = trails.get(key); if (!list) trails.set(key, list = []);
+			if (!list.length || t > list.at(-1)!.t + 1 / 61) list.push({ t, p: at }); if (list.length > 4000) list.splice(0, 1000);
+			const pts = list.filter((e) => e.t <= t + 1e-9 && (s.seconds === undefined || e.t >= t - s.seconds)).map((e) => e.p); if (pts.length > 1) path("trail", pts, { width: 2, opacity: 0.6, ...s }, false, false);
+		},
+		box(center: unknown, size: unknown, o?: unknown) {
+			const s = styleOf(o); const c = vec("box", "center", center), d = Array.isArray(size) ? vec("box", "size", size) : [0, 0, 0].map(() => num("box", "size", size)); const z = c[2] ?? 0;
+			const at = (i: number, j: number, k: number): Vec => [c[0]! + i * d[0]! / 2, c[1]! + j * d[1]! / 2, z + k * (d[2] ?? 0) / 2];
+			const faces: [Vec[], number][] = [[[at(-1, -1, 1), at(1, -1, 1), at(1, 1, 1), at(-1, 1, 1)], 1], [[at(-1, -1, -1), at(1, -1, -1), at(1, 1, -1), at(-1, 1, -1)], 0.5], [[at(1, -1, -1), at(1, 1, -1), at(1, 1, 1), at(1, -1, 1)], 0.8], [[at(-1, -1, -1), at(-1, 1, -1), at(-1, 1, 1), at(-1, -1, 1)], 0.65], [[at(-1, 1, -1), at(1, 1, -1), at(1, 1, 1), at(-1, 1, 1)], 0.7], [[at(-1, -1, -1), at(1, -1, -1), at(1, -1, 1), at(-1, -1, 1)], 0.75]];
+			for (const [pts, shade] of faces) push({ kind: "path", pts, closed: true, arrow: false, ...paint({ ...s, width: s.width ?? 1 }, true), shade }); label(s, [c[0]!, c[1]!, z + (d[2] ?? 0) / 2]);
+		},
+		surface(f: unknown, o?: unknown) {
+			if (typeof f !== "function") throw new Error(`surface(): the first argument must be a function like (x, y) => x * y, got ${show(f)}`);
+			const s = styleOf(o) as Style & { x?: Vec; y?: Vec; n?: number }; const r = range(); const X = s.x ?? r.x, Y = s.y ?? r.y; const n = Math.min(40, Math.max(6, Math.round(s.n ?? 24))); const grid: Vec[][] = []; let lo = Infinity, hi = -Infinity;
+			for (let i = 0; i <= n; i++) { grid.push([]); for (let j = 0; j <= n; j++) { const x = X[0]! + (X[1]! - X[0]!) * i / n, y = Y[0]! + (Y[1]! - Y[0]!) * j / n; const z = f(x, y); if (!isNum(z) || !Number.isFinite(z)) throw new Error(`surface(): the function returned ${show(z)} at x=${x.toFixed(2)}, y=${y.toFixed(2)}`); lo = Math.min(lo, z); hi = Math.max(hi, z); grid[i]!.push([x, y, z]); } }
+			for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const q = [grid[i]![j]!, grid[i + 1]![j]!, grid[i + 1]![j + 1]!, grid[i]![j + 1]!]; const z = (q[0]![2]! + q[2]![2]!) / 2; push({ kind: "path", pts: q, closed: true, arrow: false, ...paint({ ...s, opacity: s.opacity ?? 0.92, width: 0.5 }, true), shade: 0.45 + 0.55 * (hi > lo ? (z - lo) / (hi - lo) : 1) }); }
+		},
+	};
+	return { ...pen, sphere: pen.ball, point: pen.dot, vector: pen.arrow, plot: pen.curve, label: pen.text };
+}
+export type Pen = ReturnType<typeof createPen>;
