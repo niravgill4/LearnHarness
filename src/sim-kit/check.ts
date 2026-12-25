@@ -21,7 +21,7 @@ export function checkSim(raw: unknown, options: { requireTest?: boolean; beat?: 
 	const add = (text: string) => { if (!problems.includes(text) && problems.length < 8) problems.push(text); };
 	// "NaN" alone sends a small model in circles. The name that was missing tells it what to fix.
 	const misses = new Set<string>();
-	const attempt = (where: string, f: () => void) => { misses.clear(); try { f(); return true; } catch (e) { add([`${where ? `With ${where}: ` : ""}${e instanceof Error ? e.message : String(e)}`, ...misses].join(" ")); return false; } };
+	const attempt = (where: string, f: () => void) => { misses.clear(); try { f(); return true; } catch (e) { for (const line of (e instanceof Error ? e.message : String(e)).split("\n")) add(`${where ? `With ${where}: ` : ""}${line}`); for (const line of misses) add(line); return false; } };
 	// Where things were drawn, to compare with the view. Function curves may run off the edge.
 	const seen: { x: Vec; y: Vec } = { x: [Infinity, -Infinity], y: [Infinity, -Infinity] }; let outside = "";
 	const follow = (sim: Sim, shapes: Shape[], where: string, slack: number) => {
@@ -32,9 +32,12 @@ export function checkSim(raw: unknown, options: { requireTest?: boolean; beat?: 
 	/** Advance to a time. False when the time budget ran out first. */
 	const run = (sim: Sim, seconds: number, limit = 1500) => { const start = now(); const end = sim.t + seconds; while (sim.t < end - sim.spec.dt / 2 && !sim.done) { beat(); sim.tick(); if (now() - start > limit) return false; } return true; };
 	const look = (sim: Sim, where = "", slack = 0.12) => {
-		beat(); const shapes = sim.frame(); follow(sim, shapes, where, slack); const values = sim.spec.readouts.map((r) => { beat(); const v = sim.value(r); if (v === undefined || v === null || (typeof v === "number" && Number.isNaN(v))) throw new Error(`readout "${r.label}" returned ${v}`); return v; });
-		for (const g of sim.spec.graphs) { beat(); if (g.curve) { const x = sim.resolve(g.x, "graph x") ?? [0, 10]; for (let i = 0; i < g.series.length; i++) { let any = false; for (let k = 0; k <= 20; k++) any = Number.isFinite(sim.sample(g, i, x[0]! + (x[1]! - x[0]!) * k / 20)) || any; if (!any) throw new Error(`graph "${g.title}": "${g.series[i]!.name}" has no finite values`); } } else for (let i = 0; i < g.series.length; i++) if (Number.isNaN(sim.sample(g, i))) throw new Error(`graph "${g.title}": "${g.series[i]!.name}" returned NaN`); }
-		for (const d of sim.spec.drags) sim.handle(d);
+		const wrong: string[] = []; const part = <T>(f: () => T): T | undefined => { beat(); try { return f(); } catch (e) { wrong.push(e instanceof Error ? e.message : String(e)); return undefined; } };
+		const shapes = part(() => sim.frame()) ?? []; follow(sim, shapes, where, slack);
+		const values = sim.spec.readouts.map((r) => part(() => { const v = sim.value(r); if (v === undefined || v === null || (typeof v === "number" && Number.isNaN(v))) throw new Error(`readout "${r.label}" returned ${v}`); return v; }) as Value);
+		for (const g of sim.spec.graphs) part(() => { beat(); if (g.curve) { const x = sim.resolve(g.x, "graph x") ?? [0, 10]; for (let i = 0; i < g.series.length; i++) { let any = false; for (let k = 0; k <= 20; k++) any = Number.isFinite(sim.sample(g, i, x[0]! + (x[1]! - x[0]!) * k / 20)) || any; if (!any) throw new Error(`graph "${g.title}": "${g.series[i]!.name}" has no finite values`); } } else for (let i = 0; i < g.series.length; i++) if (Number.isNaN(sim.sample(g, i))) throw new Error(`graph "${g.title}": "${g.series[i]!.name}" returned NaN`); });
+		for (const d of sim.spec.drags) part(() => sim.handle(d));
+		if (wrong.length) throw new Error(wrong.join("\n"));
 		return { shapes, print: fingerprint(shapes, values) + (sim.spec.graphs.filter((g) => g.curve).map((g) => { const x = sim.resolve(g.x, "graph x") ?? [0, 10]; return g.series.map((_, i) => [0.23, 0.51, 0.87].map((f) => sim.sample(g, i, x[0]! + (x[1]! - x[0]!) * f))); })).join("|") };
 	};
 	let first: Sim | undefined;
@@ -50,7 +53,7 @@ export function checkSim(raw: unknown, options: { requireTest?: boolean; beat?: 
 		}
 		let moved = false;
 		for (const s of [0.5, 0.5, 1, 3]) { if (!run(sim, s)) { notes.push("The full run is slow; shorter runs were checked."); break; } moved = look(sim, "", 0.04).print !== still || moved; if (sim.done) break; }
-		if (!moved && (spec.step || spec.rates)) add("The picture does not change while it plays. rates(c) or step(c) must change c.s, and draw(c) must use it.");
+		if (!moved && (spec.step || spec.rates)) { const still = sim.frozen(); add(`The picture does not change while it plays. rates(c) or step(c) must change c.s, and draw(c) must use it.${still.length ? ` rates(c) gives no rate for ${still.join(", ")}, so ${still.length > 1 ? "they stay" : "it stays"} the same. A position or angle needs its speed as its rate, for example angle: c.s.w.` : ""}`); }
 	});
 	report.animated = sim.animated;
 	if (works) {

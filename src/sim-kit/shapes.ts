@@ -91,7 +91,8 @@ export function createPen(shapes: Shape[], range: () => { x: Vec; y: Vec }, trai
 		text(...args: unknown[]) {
 			if (typeof args[0] === "string" && args.length > 1) { const [str, ...rest] = args; const [at, o] = fold(rest, 1); args = [at, str, o]; }
 			const [at, str, o] = fold(args, 1); const s = styleOf(o) as Style & { align?: "left" | "center" | "right" };
-			push({ kind: "text", at: vec("text", "position", at), text: String(str ?? ""), size: Math.min(40, Math.max(12, s.size ?? 15)), color: s.color ?? "ink", align: s.align ?? "center", dy: 0, dx: 0 });
+			const words = str && typeof str === "object" ? (str as any).words ?? (str as any).text ?? (str as any).label : str; if (words !== str) Object.assign(s, { ...styleOf(str), ...s });
+			push({ kind: "text", at: vec("text", "position", at), text: String(words ?? ""), size: Math.min(40, Math.max(12, s.size ?? 15)), color: s.color ?? "ink", align: s.align ?? "center", dy: 0, dx: 0 });
 		},
 		spring(...args: unknown[]) {
 			const [a, b, o] = fold(args, 2); const s = styleOf(o) as Style & { coils?: number; thickness?: number };
@@ -100,7 +101,11 @@ export function createPen(shapes: Shape[], range: () => { x: Vec; y: Vec }, trai
 			const pts: Vec[] = [p]; for (let i = 0; i <= coils * 2; i++) { const f = 0.1 + 0.8 * i / (coils * 2); const side = i === 0 || i === coils * 2 ? 0 : i % 2 ? 1 : -1; pts.push([p[0]! + dx * f - dy / len * amp * side, p[1]! + dy * f + dx / len * amp * side]); }
 			pts.push(q); path("spring", pts, s, false, false); label(s, mid(p, q), -18);
 		},
-		curve(f: unknown, o?: unknown) {
+		curve(f: unknown, o?: unknown): void {
+			if (f && typeof f === "object" && typeof (f as any).y === "function") {
+				const { x: X, y: Y } = f as { x?: unknown; y: (t: number) => number }; if (typeof X !== "function") return pen.curve(Y, o);
+				const s = styleOf(o) as Style & { from?: number; to?: number }; const from = s.from ?? 0, to = s.to ?? 2 * Math.PI; return path("curve", Array.from({ length: 241 }, (_, i) => { const t = from + (to - from) * i / 240; return [X(t), Y(t)]; }), { ...s, fill: false }, false, false);
+			}
 			if (typeof f !== "function") throw new Error(`curve(): the first argument must be a function like x => Math.sin(x), got ${show(f)}`);
 			const s = styleOf(o) as Style & { from?: number; to?: number; under?: boolean }; const { x, y } = range(); const from = s.from ?? x[0]!, to = s.to ?? x[1]!; const n = 240;
 			let run: Vec[] = []; const flush = () => { if (run.length > 1) { if (s.under) path("curve", [[run[0]![0]!, 0], ...run, [run.at(-1)![0]!, 0]], { color: s.color, opacity: 0.18 * (s.opacity ?? 1) }, true, true); path("curve", run, { ...s, fill: false }, false, false); for (const q of [shapes.at(-1), s.under ? shapes.at(-2) : undefined]) if (q?.kind === "path") q.free = true; } run = []; };

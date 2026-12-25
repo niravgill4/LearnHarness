@@ -26,6 +26,8 @@ const failed = (problem: string): SimReport => ({ ok: false, problems: [problem]
 export async function checkSimCode(code: string, options: { requireTest?: boolean } = {}): Promise<SimReport> {
 	const runtime = (await engine()).newRuntime();
 	const started = Date.now();
+	/** Small models fix the right thing far more often when they see the line itself. */
+	const quote = (line: string) => ` (line ${line}: ${(code.split("\n")[Number(line) - 1] ?? "").trim().slice(0, 120)})`;
 	let beat = started;
 	let stuck = false;
 	runtime.setMemoryLimit(MEMORY_BYTES);
@@ -45,14 +47,15 @@ export async function checkSimCode(code: string, options: { requireTest?: boolea
 			run.error.dispose();
 			if (stuck) return failed("The script never finishes: a loop does not end, or one frame does far too much work.");
 			const line = /simulation\.js:(\d+)/.exec(String(error?.stack ?? ""))?.[1];
-			return failed(`${error?.name ?? "Error"}: ${error?.message ?? String(error)}${line ? ` (line ${line}: ${(code.split("\n")[Number(line) - 1] ?? "").trim().slice(0, 120)})` : ""}`);
+			return failed(`${error?.name ?? "Error"}: ${error?.message ?? String(error)}${line ? quote(line) : ""}`);
 		}
 		run.value.dispose();
 		const result = vm.unwrapResult(vm.evalCode("__result()"));
 		const text = vm.getString(result);
 		result.dispose();
 		if (stuck) return failed("The simulation is too slow, or one of its loops does not end.");
-		return text ? (JSON.parse(text) as SimReport) : failed("The script never called sim({...}).");
+		if (text) { const report = JSON.parse(text) as SimReport; report.problems = report.problems.map((p) => p.replace(/@@(\d+)@@/g, (_, n: string) => quote(n))); return report; }
+		return failed("The script never called sim({...}).");
 	} finally {
 		try { vm.dispose(); runtime.dispose(); } catch { /* an interrupted run may leave handles behind; the engine is replaced */ loading = undefined; }
 	}

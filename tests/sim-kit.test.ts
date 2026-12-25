@@ -27,7 +27,26 @@ describe("simulation checks (script sandbox, no browser)", () => {
 	it("lets setup use a value it is still returning, and explains one it can't work out", async () => {
 		const sim = (p: string) => `sim({ controls: { a: { min: 60, max: 140, value: 100 } }, setup(c) { return { q: (c.p.a - 10) / 2, p: ${p} }; }, draw(c) { c.dot([c.s.q, c.s.p]); }, view: { x: [0, 100], y: [0, 100] }, readouts: { Price: (c) => c.s.p }, tests: [{ set: { a: 100 }, expect: { Price: 55 } }] });`;
 		assert.equal(await problems(sim("c.p.a - c.s.q")), "");
-		assert.match(await problems(sim("c.p.a - c.s.quantity")), /"p" came out as NaN\..*c\.s\.quantity does not exist/);
+		assert.match(await problems(sim("c.p.a - c.s.quantity")), /"p" came out as NaN\.[\s\S]*c\.s\.quantity does not exist/);
+	});
+	it("reports every mistake at once, with the line it is on", async () => {
+		const found = await problems(`sim({
+  controls: { length: { min: 1, max: 3, value: 1 } },
+  setup(c) { return { theta: 0.5, omega: 0 }; },
+  rates(c) { return { omega: -9.81 / c.p.length * Math.sin(c.s.theta) }; },
+  draw(c) {
+    c.line([0, 0], [c.s.angle, -1]);
+    c.circle([0, 0], "big");
+  },
+  readouts: { Period: (c) => 2 * Math.PI * Math.sqrt(L / 9.81) },
+});`);
+		assert.match(found, /line\(\).*\(line 6: c\.line\(\[0, 0\], \[c\.s\.angle, -1\]\);\)/);
+		assert.match(found, /circle\(\).*\(line 7: /);
+		assert.match(found, /readout "Period": .*not defined.*exists only there/);
+		assert.match(await problems(`sim({ setup() { return { theta: 0.5, omega: 0 }; }, rates(c) { return { omega: -Math.sin(c.s.theta) }; }, draw(c) { c.dot([Math.sin(c.s.theta), 0]); } });`), /gives no rate for theta/);
+	});
+	it("accepts text and curves given as objects", async () => {
+		assert.equal(await problems(`sim({ view: { x: [-2, 2], y: [-2, 2] }, draw(c) { c.text([0, 0], { words: "Hi" }); c.curve({ x: (t) => Math.cos(t), y: (t) => Math.sin(t) }); c.curve({ y: (x) => x * x }); } });`), "");
 	});
 	it("names what was missing instead of only reporting NaN", async () => {
 		const sim = (draw: string) => `sim({ controls: { length: { min: 1, max: 3, value: 1 } }, setup(c) { return { angle: 0.5, w: 0 }; }, rates(c) { return { angle: c.s.w, w: -9.81 / c.p.length * Math.sin(c.s.angle) }; }, draw(c) { ${draw} } });`;

@@ -25,6 +25,8 @@ const list = (v: any): any[] => (Array.isArray(v) ? v : v && typeof v === "objec
 const words = (id: string) => { const s = String(id).replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase(); return s.charAt(0).toUpperCase() + s.slice(1); };
 /** "Range (m)" becomes a label and a unit. */
 const withUnit = (label: string, unit?: unknown): [string, string] => { const m = /^(.*\S)\s+[([]([^()[\]]{1,12})[)\]]$/.exec(label); return typeof unit === "string" ? [label, unit] : m ? [m[1]!, m[2]!] : [label, ""]; };
+/** Where in the author's script an error came from. The sandbox turns the mark into the line itself. */
+const place = (e: unknown) => { const n = /simulation\.js:(\d+)/.exec(String((e as Error)?.stack ?? ""))?.[1]; return n ? `@@${n}@@` : ""; };
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const niceStep = (min: number, max: number) => { const raw = (max - min) / 100; const base = 10 ** Math.floor(Math.log10(raw)); return Number((base * [1, 2, 5, 10].find((m) => base * m >= raw * 0.999)!).toPrecision(6)); };
 const fnOr = (name: string, v: unknown): Fn | undefined => { if (v === undefined || v === null) return undefined; if (typeof v !== "function") throw new Error(`${name} must be a function, for example ${name}(c) { ... }`); return v as Fn; };
@@ -133,6 +135,7 @@ export class Sim {
 	private auto?: Bounds;
 	private readonly ctx: Ctx;
 	private inSetup = false;
+	private faults: string[] = [];
 	private seenState?: { raw: any; proxy: any };
 
 	/** `misses` collects names the author read that do not exist, with the name that was probably meant. */
@@ -148,7 +151,7 @@ export class Sim {
 		const sink = new Proxy([] as Shape[], { get: (_, k) => (k === "length" ? self.shapes.length : k === "push" ? (x: Shape) => self.shapes.push(x) : (self.shapes as any)[k]) });
 		const pen = createPen(sink, () => self.range, this.trails, () => self.t);
 		const base = Object.create(null, Object.getOwnPropertyDescriptors({
-			...pen, dt: this.spec.dt,
+			...(misses ? this.tolerant(pen) : pen), dt: this.spec.dt,
 			random: () => { self.usesRandom = true; return self.rng(); },
 		})) as Ctx;
 		const get = (keys: string[], g: () => unknown, set?: (v: any) => void) => { for (const k of keys) Object.defineProperty(base, k, { get: g, set, enumerable: true, configurable: true }); };
@@ -161,6 +164,12 @@ export class Sim {
 		this.reset();
 	}
 
+	/** While checking, one bad shape doesn't hide the next: every mistake in draw is reported together. */
+	private tolerant(pen: Pen): Pen {
+		return Object.fromEntries(Object.entries(pen).map(([name, f]) => [name, (...args: unknown[]) => {
+			try { return (f as any)(...args); } catch (e) { const text = `in draw: ${(e as Error).message}${place(e)}`; if (this.faults.length < 5 && !this.faults.includes(text)) this.faults.push(text); }
+		}])) as unknown as Pen;
+	}
 	private missed(where: "c" | "c.p" | "c.s", key: string): void {
 		if (!this.misses || this.misses.size > 3 || key === "toJSON" || key === "then") return;
 		const meant = where !== "c.p" && key in this.p ? `That is a control: use c.p.${key}.` : `Controls: ${Object.keys(this.p).join(", ") || "none"}. State from setup(c): ${Object.keys(this.s).join(", ") || "none"}.`;
@@ -183,7 +192,7 @@ export class Sim {
 	private call<T>(where: string, f: () => T): T {
 		const native = Math.random; Math.random = this.ctx.random;
 		try { return f(); }
-		catch (error) { const e = error as Error; if (e && typeof e === "object" && !(e as any).simWhere) { try { (e as any).simWhere = where; e.message = `in ${where}: ${e.message}`; } catch { /* frozen error */ } } throw e; }
+		catch (error) { const e = error as Error; if (e && typeof e === "object" && !(e as any).simWhere) { try { (e as any).simWhere = where; e.message = `in ${where}: ${e.message}${/not defined/.test(e.message) ? ". A const made inside setup, rates or draw exists only there: use c.p or c.s, or define it above the sim() call" : ""}${this.misses ? place(e) : ""}`; } catch { /* frozen error */ } } throw e; }
 		finally { Math.random = native; }
 	}
 	/** Assign a control. True when the run has to start again from setup(). */
@@ -224,12 +233,16 @@ export class Sim {
 		const first = slope(); const keys = Object.keys(first); const from = Object.fromEntries(keys.map((k) => [k, s[k]])); const at = (r: any, k: number) => { this.t = t + k; for (const key of keys) s[key] = add(from[key], r[key], k); return slope(); };
 		try { const b = at(first, h / 2), c = at(b, h / 2), d = at(c, h); for (const key of keys) s[key] = add(add(add(add(from[key], first[key], h / 6), b[key], h / 3), c[key], h / 3), d[key], h / 6); } finally { this.t = t; }
 	}
+	/** State values that rates(c) leaves untouched. */
+	frozen(): string[] { const r = this.spec.rates?.(this.ctx); return r && typeof r === "object" ? Object.keys(this.s).filter((k) => typeof this.s[k] === "number" && !(k in r)) : []; }
 	press(c: Control): void { this.call(`controls.${c.id}`, () => c.press!(this.ctx)); }
 	drag(d: Drag, x: number, y: number): void { this.call(`drag "${d.label}"`, () => d.move(this.ctx, x, y)); }
 	handle(d: Drag): Vec { const v = this.call(`drag "${d.label}"`, () => d.at(this.ctx)); if (!Array.isArray(v) || !v.every(finite)) throw new Error(`drag "${d.label}" at() must return [x, y]`); return v; }
 	frame(): Shape[] {
-		this.range = this.bounds(); this.shapes = [];
-		if (this.spec.draw) this.call("draw", () => this.spec.draw!(this.ctx));
+		this.range = this.bounds(); this.shapes = []; this.faults = [];
+		try { if (this.spec.draw) this.call("draw", () => this.spec.draw!(this.ctx)); }
+		catch (e) { if (this.faults.length) (e as Error).message = [...this.faults, (e as Error).message].join("\n"); throw e; }
+		if (this.faults.length) throw new Error(this.faults.join("\n"));
 		return this.shapes;
 	}
 	value(r: Readout): Value { const v = this.call(`readout "${r.label}"`, () => r.f(this.ctx)); if (!v || typeof v !== "object" || !("value" in v)) return v; if (!r.unit && typeof v.unit === "string") r.unit = v.unit; return v.value; }
