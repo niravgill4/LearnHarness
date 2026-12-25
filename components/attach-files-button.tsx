@@ -6,7 +6,7 @@ import { PaperclipIcon } from "lucide-react";
 import { directoryReferencePath, quoteFilePath } from "@/src/core";
 import { Hint } from "@/components/ui/hint";
 import { INSERT_FILE_PATHS_EVENT } from "@/components/path-input";
-import { processAttachmentFiles, type AttachedImage } from "@/lib/file-attachments";
+import { processAttachmentFiles, type StudyAttachment } from "@/lib/file-attachments";
 import { InteractionLayerOwner, useInteractionLayer, useInteractionLayers, useOptionalInteractionLayers } from "./interaction-layers";
 import { INTERACTION_LAYER_Z_BASE } from "./host-dialog";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
@@ -82,7 +82,7 @@ export function AttachFilesButton({
 	onAttachImages,
 }: {
 	editorRef: React.RefObject<HTMLDivElement | null>;
-	onAttachImages?: (images: AttachedImage[]) => void;
+	onAttachImages?: (images: StudyAttachment[]) => void;
 }) {
 	const controller = useOptionalInteractionLayers();
 	const pickerRef = useRef<HTMLInputElement>(null);
@@ -154,19 +154,20 @@ export function AttachFilesButton({
 				type="file"
 				multiple
 				hidden
-				accept="image/*,text/*,.pdf,application/pdf,.txt,.md,.markdown,.js,.ts,.jsx,.tsx,.py,.json,.csv,.tsv,.html,.css"
+				accept="image/*,text/*,.pdf,.pptx,.docx,.xlsx,.md,.markdown,.js,.ts,.jsx,.tsx,.py,.json,.csv,.tsv,.html,.css"
 				data-testid="attach-files-input"
 				onChange={async (e) => {
-					const files = e.currentTarget.files;
-					if (!files || files.length === 0) return;
+					const files = Array.from(e.currentTarget.files ?? []);
+					e.currentTarget.value = "";
+					if (files.length === 0) return;
 					const resolve = window.lh?.getPathForFile;
 					if (resolve) {
 						const { paths } = pathsForFiles(Array.from(files), resolve);
 						if (paths.length > 0) editorRef.current?.dispatchEvent(new CustomEvent(INSERT_FILE_PATHS_EVENT, { detail: paths }));
 					} else {
-						await processAttachmentFiles(files, editorRef.current, onAttachImages);
+						const { errors } = await processAttachmentFiles(files, editorRef.current, onAttachImages);
+						setNotice(errors.join(" "));
 					}
-					e.currentTarget.value = ""; // allow re-picking the same file
 				}}
 			/>
 			<Hint label={desktop ? "Attach files or a folder" : "Attach files or images"}>

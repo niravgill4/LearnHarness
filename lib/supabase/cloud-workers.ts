@@ -23,29 +23,41 @@ function stableUuid(value: string): string {
 async function enqueue(userId: string, chatId: string, kind: "job" | "extraction", dedupe: string, input: object) {
 	const client = createAdminClient();
 	if (!client) throw new Error("Cloud workers are not configured");
+	const requestId = stableUuid(`${kind}:${dedupe}`);
 	const { error } = await client.from("cloud_tasks").insert({
 		user_id: userId,
 		chat_id: chatId,
-		request_id: stableUuid(`${kind}:${dedupe}`),
+		request_id: requestId,
 		kind,
 		input,
 		status: "queued",
 		available_at: new Date().toISOString(),
 	});
 	if (error && error.code !== "23505") throw new Error(`Cloud ${kind} could not be queued`);
+	if (error?.code === "23505" && kind === "extraction") {
+		const retried = await client.from("cloud_tasks").update({
+			status: "queued", attempt: 0, error_code: null, lease_token: null, lease_until: null,
+			available_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+		}).eq("user_id", userId).eq("request_id", requestId).eq("status", "failed");
+		if (retried.error) throw new Error("Cloud extraction could not be requeued");
+	}
 	await kickCloudWorker();
 }
 
 export async function kickCloudWorker(): Promise<void> {
 	const secret = process.env.CRON_SECRET;
-	const hostname = process.env.VERCEL_URL ?? process.env.VERCEL_PROJECT_PRODUCTION_URL;
+	// The generated deployment URL may redirect to the Vercel sign-in
+	// page. Production aliases route the request to the app's worker.
+	const hostname = process.env.VERCEL_PROJECT_PRODUCTION_URL ?? process.env.VERCEL_URL;
 	if (!secret || !hostname) return;
 	const response = await fetch(`https://${hostname}/api/internal/cloud-worker`, {
 		method: "POST",
+		redirect: "error",
 		headers: { authorization: `Bearer ${secret}` },
 		signal: AbortSignal.timeout(10_000),
 	});
-	if (!response.ok) throw new Error("Cloud worker could not be started");
+	if (!response.ok || !response.headers.get("content-type")?.includes("application/json"))
+		throw new Error("Cloud worker could not be started");
 }
 
 export function enqueueCloudJob(userId: string, job: JobRecord, toolInput: unknown) {
@@ -64,6 +76,13 @@ export async function claimCloudTask(): Promise<CloudWorkerTask | null> {
 	const task = data?.[0];
 	if (!task) return null;
 	return task as CloudWorkerTask;
+}
+
+export async function pruneCloudTurnHistory(): Promise<void> {
+	const client = createAdminClient();
+	if (!client) throw new Error("Cloud workers are not configured");
+	const { error } = await client.rpc("prune_cloud_turn_history");
+	if (error) throw new Error("Cloud turn history cleanup failed");
 }
 
 export async function heartbeatCloudTask(task: CloudWorkerTask, input?: object): Promise<void> {

@@ -1103,6 +1103,10 @@ export function GraphView({
 			refreshActivity();
 			setTimeout(() => refreshActivity(), 600);
 		},
+		onFinish: () => {
+			setRefreshTick(tick => tick + 1);
+			refreshActivity();
+		},
 	});
 	const { importing, onImportFiles } = notesImport;
 
@@ -1120,11 +1124,16 @@ export function GraphView({
 	// into one end-of-import reveal (the exact bug this rule exists to
 	// prevent — a chunk's row leaving IS its merge landing).
 	const [pipelineRuns, setPipelineRuns] = useState<{ id: string; chatId: string; title: string; phase: string; startedAt: number }[]>([]);
+	const [cloudPipeline, setCloudPipeline] = useState(false);
 	const rowIdsRef = useRef<Set<string>>(new Set());
 	const readPipelineStatus = useCallback(() => {
 		fetch("/api/graph/status")
-			.then((res) => res.json() as Promise<{ runs: typeof pipelineRuns }>)
-			.then(({ runs }) => {
+			.then((res) => {
+				if (!res.ok) throw new Error("Could not read extraction status");
+				return res.json() as Promise<{ cloud?: boolean; runs: typeof pipelineRuns }>;
+			})
+			.then(({ cloud, runs }) => {
+				setCloudPipeline(Boolean(cloud));
 				setPipelineRuns(runs);
 				const ids = new Set(runs.map((r) => r.id));
 				if ([...rowIdsRef.current].some((id) => !ids.has(id))) setRefreshTick((t) => t + 1);
@@ -1132,6 +1141,17 @@ export function GraphView({
 			})
 			.catch(() => {}); // status is cosmetic — never surface read errors
 	}, []);
+	useEffect(() => {
+		if (!cloudPipeline || pipelineRuns.length === 0) return;
+		const timer = setInterval(() => {
+			if (!document.hidden) readPipelineStatus();
+		}, 5_000);
+		return () => clearInterval(timer);
+	}, [cloudPipeline, pipelineRuns.length, readPipelineStatus]);
+	useEffect(() => {
+		window.addEventListener("lh:atlas-extraction-queued", readPipelineStatus);
+		return () => window.removeEventListener("lh:atlas-extraction-queued", readPipelineStatus);
+	}, [readPipelineStatus]);
 	// PUSH (S7, 2026-10-02): the standing 2s poll is RETIRED — the
 	// extraction registry announces every phase transition and every
 	// finish (activity-changed), so each read lands exactly when truth

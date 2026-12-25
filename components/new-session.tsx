@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { SurfaceRegion, usePageSurfaceBoundary, useSurfaceChromeStyle } from "./plugin-surfaces";
 import { Conversation, ConversationContent, ConversationEmptyState } from "@/components/ai-elements/conversation";
 import { Composer } from "@/components/composer";
+import type { StudyAttachment } from "@/lib/file-attachments";
 import { DictationBar, joinDictation, useDictation } from "@/components/dictation";
 import { useFieldCycle } from "@/components/field-cycle";
 import { useOptionalInteractionLayers } from "./interaction-layers";
@@ -54,6 +55,7 @@ export async function startDraftSession(
 	settingsIdentity?: string,
 	openingPrompt?: string,
 	teachingSetup?: import("@/src/core").TeachingSetup,
+	attachments?: StudyAttachment[],
 ): Promise<string | null> {
 	const t = text.trim();
 	if (!t) return null;
@@ -67,6 +69,7 @@ export async function startDraftSession(
 			: { title: t, openingPrompt, ...(teachingSetup?{teachingSetup}:{}) },
 		fetchLike,
 		settingsIdentity,
+		attachments,
 	);
 }
 
@@ -87,11 +90,15 @@ export function DraftShell({
 	onOpenPicker,
 	onClearPicks,
 	overlay,
+	attachments,
+	onAttachmentsChange,
 }: {
 	busy: boolean;
 	text: string;
 	onChange: (v: string) => void;
 	onSend: () => void;
+	attachments?: StudyAttachment[];
+	onAttachmentsChange?: React.Dispatch<React.SetStateAction<StudyAttachment[]>>;
 	startError?: boolean;
 	/** The practice draft (owner, 2026-10-04): ?mode=practice — the
 	 *  created session carries kind:"practice" and the copy changes
@@ -136,7 +143,7 @@ export function DraftShell({
 	// round, owner 2026-10-01): the spoken text is deferred in the run's
 	// buffer — Enter must reach the finish-first send, not be gated out by
 	// an empty textarea. Nothing said → the send no-ops.
-	const canSend = text.trim().length > 0 || dictation.active;
+	const canSend = text.trim().length > 0 || dictation.active || !!attachments?.length;
 	/* FINISH DICTATION FIRST (owner, 2026-10-01): stop the run, let the
 	 * last finals land through onChange, THEN call the parent's send —
 	 * which reads its REF mirror, so the post-await timing of React's
@@ -209,6 +216,8 @@ export function DraftShell({
                                             onSend={handleSend}
                                             onStop={() => {}}
                                             canSend={canSend}
+                                            attachedImages={attachments}
+                                            onAttachedImagesChange={onAttachmentsChange}
                                             inputRef={composerInputRef}
                                             autoFocus
                                             toolbar={<StatsBar dictationSlot={<DictationBar dictation={dictation} />} turns={[]} />}
@@ -239,6 +248,7 @@ export function DraftShell({
 export function NewSession({ initialConfigured, mode = "teach" }: { initialConfigured: boolean; mode?: "teach" | "practice" }) {
 	const router = useRouter();
 	const [text, setText] = useState("");
+	const [attachments, setAttachments] = useState<StudyAttachment[]>([]);
 	/* The draft MIRROR ("nothing gets lost" round, 2026-10-01): the shell's
 	 * finish-first send calls THIS send after the dictation flush — which
 	 * landed via setState and may not have re-rendered yet. The send reads
@@ -289,36 +299,36 @@ export function NewSession({ initialConfigured, mode = "teach" }: { initialConfi
 	const [timingOpen, setTimingOpen] = useState(false);
 	const [pendingDraft, setPendingDraft] = useState("");
 
-	const executeSend = useCallback((draft: string, timings?: TeachTimingValues) => {
+	const executeSend = useCallback(async (draft: string, timings?: TeachTimingValues) => {
 		startingRef.current = true;
 		setBusy(true);
 		setStartError(false);
 		const openingPrompt = timings
 			? teachingOpeningPrompt(draft,{...timings,methods:timings.methods??[]})
 			: draft;
-		void startDraftSession(
-			draft,
-			fetch,
-			mode === "practice" ? "practice" : undefined,
-			mode === "practice" ? picksRef.current : undefined,
-			starterRef.current,
-			JSON.stringify(catalog?.slots.strong),
-			openingPrompt,
-			timings?{...timings,methods:timings.methods??[]}:undefined,
-		)
-			.then((target) => {
-				if (target) router.push(target);
-				else { startingRef.current = false; setBusy(false); }
-			})
-			.catch(() => {
-				startingRef.current = false;
-				setBusy(false);
-				setStartError(true);
-			});
-	}, [router, catalog, mode]);
+		try {
+			const target = await startDraftSession(
+				draft,
+				fetch,
+				mode === "practice" ? "practice" : undefined,
+				mode === "practice" ? picksRef.current : undefined,
+				starterRef.current,
+				JSON.stringify(catalog?.slots.strong),
+				openingPrompt,
+				timings ? { ...timings, methods: timings.methods ?? [] } : undefined,
+				attachments,
+			);
+			if (target) router.push(target);
+			else { startingRef.current = false; setBusy(false); }
+		} catch {
+			startingRef.current = false;
+			setBusy(false);
+			setStartError(true);
+		}
+	}, [router, catalog, mode, attachments]);
 
 	const send = useCallback(() => {
-		const draft = textRef.current.trim();
+		const draft = textRef.current.trim() || (attachments[0] ? `Study: ${attachments[0].name}` : "");
 		if (!draft || startingRef.current) return;
 		if (!configured) {
 			setSetupOpen(true);
@@ -347,7 +357,7 @@ export function NewSession({ initialConfigured, mode = "teach" }: { initialConfi
 		}
 
 		executeSend(draft);
-	}, [configured, zeroKeys, catalog, mode, executeSend]);
+	}, [configured, zeroKeys, catalog, mode, executeSend, attachments]);
 
 	return (
 		<>
@@ -357,6 +367,8 @@ export function NewSession({ initialConfigured, mode = "teach" }: { initialConfi
 				text={text}
 				onChange={applyText}
 				onSend={send}
+				attachments={attachments}
+				onAttachmentsChange={setAttachments}
 				mode={mode}
 				picks={picks}
 				onOpenPicker={openPicker}

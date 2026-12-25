@@ -20,7 +20,7 @@
  * healthy. The dock's chips + graph refetch track progress live through
  * /api/graph/status, as with session runs.
  */
-import { convertPdf, extraction, joinPages, NotesImportError, settingsStore, sourceDirectory, userAuthStorage } from "@/src/server";
+import { convertPdf, extraction, joinPages, NotesImportError, sourceDirectory, userAuthStorage } from "@/src/server";
 import { IMPORT_EXTENSIONS, MAX_IMPORT_BODY_BYTES, MAX_IMPORT_BYTES, UNSUPPORTED_TYPE_MESSAGE, validNotesPath } from "@/lib/notes-import-limits.ts";
 import { FormBodyLimitError, readBoundedFormData } from "@/lib/bounded-form-data.ts";
 import {
@@ -29,12 +29,12 @@ import {
 	PROVIDER_KEY_MISSING_CODE,
 	ProviderKeyMissingError,
 	type EmissionStats,
-	type ModelsSettings,
-	type UserSettings,
 } from "@/src/core";
 import { createClient } from "@/lib/supabase/server";
 import { readProfileKeys } from "@/lib/supabase/profile-keys";
-import { profileModelSlots } from "@/lib/onboarding";
+import { profileSettings } from "@/lib/supabase/profile-settings";
+import { loadAccountGraph } from "@/lib/supabase/account-graph";
+import type { UserAuthContext } from "@/src/core/user-auth-context";
 
 export const dynamic = "force-dynamic";
 
@@ -118,34 +118,28 @@ export async function POST(request: Request) {
 	const queue = files.map((file, requestIndex) => ({ file, requestIndex, filePath: paths[requestIndex]! }));
 	
 	const supabase = await createClient();
-	let userId = "";
-	let userKeys: Record<string, string> = {};
-	let userSettings: UserSettings | undefined;
+	let account: UserAuthContext | undefined;
 	if (supabase) {
 		const { data: { user } } = await supabase.auth.getUser();
-		if (user) {
-			userId = user.id;
-			const { data: profile } = await supabase
-				.from("profiles")
-				.select("encrypted_keys, model_settings")
-				.eq("id", user.id)
-				.single();
-			if (profile?.encrypted_keys) {
-				userKeys = readProfileKeys(profile.encrypted_keys);
-			}
-			if (profile?.model_settings) {
-				const baseSettings = settingsStore.readSettings() ?? { version: 1 };
-				userSettings = {
-					...baseSettings,
-					version: baseSettings.version ?? 1,
-					models: profileModelSlots(profile.model_settings) as ModelsSettings,
-				};
-			}
+		if (!user) return Response.json({ error: "Sign in to import notes." }, { status: 401 });
+		try {
+			const [profile, graph] = await Promise.all([
+				supabase.from("profiles").select("encrypted_keys, model_settings, theme_settings").eq("id", user.id).single(),
+				loadAccountGraph(user.id),
+			]);
+			if (profile.error) throw profile.error;
+			account = {
+				userId: user.id, keys: readProfileKeys(profile.data.encrypted_keys),
+				settings: profileSettings(profile.data), graphStore: graph.store, flushGraph: graph.flush,
+			};
+		} catch (cause) {
+			console.error("Atlas notes import setup failed", cause);
+			return Response.json({ error: "Your Atlas could not be loaded." }, { status: 503 });
 		}
 	}
 
 	const runWorkers = async () => {
-		const workers = Array.from({ length: Math.min(3, files.length) }, async () => {
+		const workers = Array.from({ length: Math.min(account ? 1 : 3, files.length) }, async () => {
 			for (;;) {
 				const next = queue.shift();
 				if (!next) return;
@@ -156,8 +150,9 @@ export async function POST(request: Request) {
 						results.push({ filePath, requestIndex, outcome: "failed", ok: false, error: notes.error });
 						continue;
 					}
-					sourceDirectory.registerImport(filePath);
+					if (!account) sourceDirectory.registerImport(filePath);
 					const stats = await extraction.importNotes({ filePath, text: notes.text });
+					await account?.flushGraph?.();
 					results.push({ filePath, requestIndex, outcome: "completed", ok: true, stats, ...(notes.notice ? { notice: notes.notice } : {}) });
 				} catch (err) {
 					if (err instanceof ModelsNotConfiguredError) {
@@ -178,8 +173,8 @@ export async function POST(request: Request) {
 		await Promise.all(workers);
 	};
 
-	if (userId) {
-		await userAuthStorage.run({ userId, keys: userKeys, settings: userSettings }, runWorkers);
+	if (account) {
+		await userAuthStorage.run(account, runWorkers);
 	} else {
 		await runWorkers();
 	}

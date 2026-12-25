@@ -77,6 +77,8 @@ const nextConfig: NextConfig = {
 	// import.meta.url resolution inside .next/dev chunks — the live smoke
 	// caught it; unit tests run unbundled and never see it.
 	outputFileTracingIncludes: {
+		"/api/documents/office": ["node_modules/zod/**/*"],
+		"/api/documents/powerpoint": ["node_modules/zod/**/*"],
 		"*": [
 			// The standalone trace omitted this entire runtime-imported directory
 			// in 0.3.0, so importing puppeteer-core failed before browser startup.
