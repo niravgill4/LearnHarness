@@ -52,6 +52,8 @@ export interface ChatRecord {
 	 * supported version. Reads refuse records stamped newer than this build
 	 * so a downgraded app cannot rewrite an unsupported record. */
 	version?: number;
+	/** The cloud account this copy belongs to; absent in local mode. */
+	accountId?: string;
 }
 
 /** The chat record format this build writes and understands. */
