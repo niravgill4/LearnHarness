@@ -1,7 +1,62 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import { documentToMarkdown, type PdfPage } from "./pdf-markdown.ts";
+import { documentToMarkdown, joinPages, type PdfPage } from "./pdf-markdown.ts";
+import { PDF_ATTACHMENT_MAX_PAGES } from "../../../lib/pdf-attachment-limits.ts";
+
+export async function preparePdfAttachment(data: Uint8Array, range: { first: number; last: number } | null, signal?: AbortSignal, render = true) {
+	const { doc, task } = await openBytes(data, signal);
+	try {
+		const total = doc.numPages;
+		if (!range && total > PDF_ATTACHMENT_MAX_PAGES) return { total, requiresRange: true as const };
+		const { first, last } = range ?? { first: 1, last: total };
+		if (first < 1 || last > total || last < first || last - first + 1 > PDF_ATTACHMENT_MAX_PAGES)
+			throw new Error("Choose up to four pages within this PDF.");
+		const numbers = Array.from({ length: last - first + 1 }, (_, index) => first + index);
+		const pages = await documentToMarkdown(doc, numbers, signal);
+		const images = [];
+		if (render) {
+		const { createCanvas } = await import("@napi-rs/canvas");
+		for (const number of numbers) {
+			signal?.throwIfAborted();
+			const page = await doc.getPage(number);
+			const base = page.getViewport({ scale: 1 });
+			const viewport = page.getViewport({ scale: Math.min(2, 1440 / Math.max(base.width, base.height)) });
+			const canvas = createCanvas(Math.max(1, Math.ceil(viewport.width)), Math.max(1, Math.ceil(viewport.height)));
+			await page.render({
+				canvasContext: canvas.getContext("2d") as unknown as CanvasRenderingContext2D,
+				canvas: canvas as unknown as HTMLCanvasElement,
+				viewport,
+			}).promise;
+			images.push({ type: "image" as const, mimeType: "image/jpeg", data: canvas.toBuffer("image/jpeg", 83).toString("base64") });
+			page.cleanup();
+		}
+		}
+		return { total, first, last, images, text: joinPages(pages) };
+	} finally {
+		await task.destroy();
+	}
+}
+
+export async function searchStudyPdf(data: Uint8Array, query: string, signal?: AbortSignal) {
+	const { doc, task } = await openBytes(data, signal);
+	try {
+		const hits: { page: number; excerpt: string }[] = [];
+		const term = query.toLowerCase();
+		let scanned = 0;
+		for (let page = 1; page <= doc.numPages && hits.length < 20; page++) {
+			signal?.throwIfAborted();
+			const source = await doc.getPage(page);
+			try {
+				const text = itemsToText((await source.getTextContent()).items);
+				const match = text.toLowerCase().indexOf(term);
+				if (match !== -1) hits.push({ page, excerpt: text.slice(Math.max(0, match - 100), match + term.length + 160) });
+				scanned = page;
+			} finally { source.cleanup(); }
+		}
+		return { pages: doc.numPages, scanned, hits };
+	} finally { await task.destroy(); }
+}
 
 /**
  * PDF plumbing for the pdf-reader sub-agent — sources v0 (2026-09): Node

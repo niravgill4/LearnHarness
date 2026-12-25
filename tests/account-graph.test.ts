@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createAccountGraph } from '../src/store/account-graph';
+import { createAccountGraph, rebaseAccountGraph } from '../src/store/account-graph';
 import { userAuthStorage } from '../src/core/user-auth-context';
 import { stores } from '../src/server/stores';
 const node={id:'n_fixture',name:'Private',statement:'Account-owned',aliases:[],createdAt:new Date().toISOString(),provenance:[]};
@@ -23,4 +23,20 @@ test('coverage and checkpoints survive snapshot reload',()=>{
  graph.store.appendCheckpoint({chatId:'fixture',foldedAt:new Date().toISOString()});
  const restored=createAccountGraph(graph.snapshot());assert.deepEqual(restored.store.readCheckpoints(),graph.store.readCheckpoints());
  graph.store.rewriteLedgers({checkpoints:[]});assert.equal(graph.store.readCheckpoints().length,0);
+});
+
+test('Atlas rebase keeps both provenance lines when concurrent extractions link the same concept', () => {
+ const base = createAccountGraph({nodes:[node]}).snapshot();
+ const local = createAccountGraph(base), remote = createAccountGraph(base);
+ local.store.appendNode({...node, provenance:[{chatId:'local',messageId:'a'}]});
+ remote.store.appendNode({...node, provenance:[{chatId:'remote',messageId:'b'}]});
+ const merged = rebaseAccountGraph(base, local.snapshot(), remote.snapshot());
+ assert.deepEqual(merged.nodes.map(value => value.provenance[0]?.chatId), [undefined,'remote','local']);
+});
+
+test('Atlas rebase does not restore a concurrently deleted concept', () => {
+ const base = createAccountGraph({nodes:[node]}).snapshot();
+ const local = createAccountGraph(base);
+ local.store.appendNode({...node, provenance:[{chatId:'local',messageId:'a'}]});
+ assert.throws(() => rebaseAccountGraph(base, local.snapshot(), {...base,nodes:[]}), /removed during extraction/);
 });

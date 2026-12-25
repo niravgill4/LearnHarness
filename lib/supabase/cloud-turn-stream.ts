@@ -16,10 +16,11 @@ export function createCloudTurnReplay(
 			const poll = async () => {
 				if (stopped) return;
 				try {
-					const { data, error } = await client.from("cloud_tasks").select("input,status,lease_until").eq("id", taskId).eq("user_id", userId).single();
+					// Replay needs the stream, not the submitted prompt or attachment bytes.
+					const { data, error } = await client.from("cloud_tasks").select("stream:input->>stream,status,lease_until").eq("id", taskId).eq("user_id", userId).single();
 					if (stopped) return;
 					if (error || !data) throw new Error("Cloud stream unavailable");
-					const saved = typeof data.input?.stream === "string" ? data.input.stream : "";
+					const saved = typeof data.stream === "string" ? data.stream : "";
 					if (saved.length > offset) {
 						controller.enqueue(encoder.encode(saved.slice(offset)));
 						offset = saved.length;

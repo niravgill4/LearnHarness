@@ -1,5 +1,5 @@
 import { readBoundedFormData, FormBodyLimitError } from "../../lib/bounded-form-data.ts";
-import { convertPdf } from "../agent/subagents/pdf-ops.ts";
+import { convertPdf } from "../../lib/isolated-parse.ts";
 import { joinPages } from "../agent/subagents/pdf-markdown.ts";
 import { PluginHostError } from "./plugin-host.ts";
 
@@ -47,8 +47,11 @@ export function createPluginDocumentConverter(deps: { convertPdf?: typeof conver
 					// loading-task destruction, which must settle before releasing busy.
 					let pdf;
 					try { pdf = await pdfConverter(bytes, MAX_DOCUMENT_PDF_PAGES, { signal }); }
-					catch {
+					catch (error) {
 						signal.throwIfAborted();
+						const message = error instanceof Error ? error.message : "";
+						if (message.startsWith("Document reading is busy")) throw new PluginHostError(409, message);
+						if (message.startsWith("This document is too complex")) throw new PluginHostError(400, message);
 						throw new PluginHostError(400, "Could not open this PDF.");
 					}
 					signal.throwIfAborted();

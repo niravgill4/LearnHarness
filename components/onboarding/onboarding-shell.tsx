@@ -9,7 +9,7 @@ import { AsciiLandscape, LandscapeControls } from "@/components/ascii-landscape"
 import { useReducedMotionPreference } from "@/lib/use-reduced-motion";
 
 const story = [
-	{ title: "A curious mind.\nAn open world.", description: "Follow a question. Find a connection. Make an idea your own." },
+	{ title: "Your AI tutor and\nstudy workspace", description: "Learn at your own pace with guided lessons, take notes, and turn them into practice questions." },
 	{ title: "Every great idea\nstarts with a spark.", description: "Bring the intelligence you trust. We’ll make room for your curiosity." },
 	{ title: "Find your\nthinking partner.", description: "A new perspective. A clearer explanation. A way through the things that don’t quite click." },
 	{ title: "Good learning\nhas its own rhythm.", description: "Room to read. Time to think. A lesson that moves with you." },
