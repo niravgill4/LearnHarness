@@ -21,10 +21,10 @@ describe("composer action row", () => {
 	});
 
 	for (const [label, setup] of [["provider key", keySetup], ["models", modelSetup]] as const) {
-		it(`${label}: setup-only stays centered`, () => {
+		it(`${label}: setup-only lines up with the composer`, () => {
 			const document = documentFor(<ComposerActions setup={setup} />);
 			const row = document.querySelector('[data-testid="composer-actions"]')!;
-			assert.ok(row.classList.contains("justify-center"));
+			assert.ok(row.classList.contains("justify-start"));
 			assert.equal(row.children.length, 1);
 			assert.equal(row.firstElementChild!.tagName, "BUTTON", "setup must not reserve a nested full-width row");
 		});
@@ -74,7 +74,7 @@ describe("composer action row", () => {
 		const document = documentFor(<ZeroKeysPill onOpen={() => {}} />);
 		const wrapper = document.body.firstElementChild!;
 		assert.equal(wrapper.tagName, "DIV");
-		assert.ok(wrapper.classList.contains("justify-center"));
+		assert.ok(wrapper.classList.contains("justify-start"));
 		assert.ok(wrapper.classList.contains("mb-2"));
 	});
 

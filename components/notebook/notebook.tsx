@@ -46,8 +46,6 @@ import { NotebookCanvas } from "./canvas";
 import { worldPoint } from "@/lib/notebook-camera";
 import { TextBlock } from "./text-block";
 
-const emptyEdge = (width: number) => [150, Math.min(260, width * 0.3), 0, Math.min(260, width * 0.3)] as const;
-
 const themeTone = () => (document.documentElement.classList.contains("dark") ? "dark" : "light");
 
 export function Notebook() {
@@ -1145,7 +1143,7 @@ export function Notebook() {
 						</>
 					) : (
 						<div className="nb-empty">
-							<div className="nb-empty-art" aria-hidden="true"><AsciiLandscape edge={emptyEdge} focus={0.55} /></div>
+							<div className="nb-empty-art lh-window" aria-hidden="true"><AsciiLandscape /></div>
 							<h2>A place to think on paper.</h2>
 							<p>Keep ideas, work through equations, and make connections in your own handwriting.</p>
 							<button disabled={!loaded} onClick={book ? (section ? makePage : makeSection) : makeBook}>

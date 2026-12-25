@@ -25,9 +25,6 @@ import type { TurnUsage } from "@/src/core";
 import { AsciiLandscape, LandscapeControls } from "@/components/ascii-landscape";
 import { RecentSessions } from "@/components/recent-sessions";
 
-/** Where the home art thins out into the page: below, and toward the text. */
-const heroEdge = (width: number) => width > 760 ? [240, 0, 0, Math.min(1000, width * 0.86)] as const : [150, 0, 0, 0] as const;
-
 /**
  * Home — the knowledge graph is the main view, full-bleed edge to edge
  * (owner, graph-view round 1): the canvas owns the whole column, running
@@ -206,14 +203,14 @@ export function Home({
 			    never needs to receive events — the mask routes the pixels. */}
 			<div className="lh-drag absolute inset-x-0 top-0 h-13" aria-hidden="true" />
 
-			<div className="studio-hero" aria-hidden="true">
-				<AsciiLandscape edge={heroEdge} focus={0.42} />
+			<div className="studio-hero lh-window">
+				<AsciiLandscape />
+				<LandscapeControls compact />
 			</div>
 			<section className="studio-heading" aria-label="Learning studio">
 				<h1>Your learning studio</h1>
 				<p>Explore, practise, and connect what you learn.</p>
 			</section>
-			<div className="studio-scene"><LandscapeControls compact /></div>
 
 			{/* The main view — full-bleed (owner, graph-view round 1): no
 			    padding on any side; it runs from the sidebar to the right edge
