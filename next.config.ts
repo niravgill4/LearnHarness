@@ -76,15 +76,18 @@ const nextConfig: NextConfig = {
 	outputFileTracingIncludes: {
 		"/api/documents/office": ["node_modules/zod/**/*"],
 		"/api/documents/powerpoint": ["node_modules/zod/**/*"],
+		// Uploads are parsed by a child process that loads these from disk.
+		"/api/**/*": [
+			"lib/{document-worker.mjs,office-text.ts,office-attachment.ts,pdf-attachment-limits.ts}",
+			"src/agent/subagents/{pdf-ops,pdf-markdown}.ts",
+			"node_modules/{@xmldom/xmldom,yauzl,pend,@napi-rs/canvas}/**/*",
+			"node_modules/pdfjs-dist/{legacy,standard_fonts}/**/*",
+		],
 		"*": [
 			// The standalone trace omitted this entire runtime-imported directory
 			// in 0.3.0, so importing puppeteer-core failed before browser startup.
 			"node_modules/@puppeteer/browsers/lib/browser-data/**/*.js",
 			"node_modules/pdfjs-dist/legacy/**/*",
-			// Uploads are parsed by a child process that loads these from disk.
-			"lib/{document-worker.mjs,office-text.ts,office-attachment.ts,pdf-attachment-limits.ts}",
-			"src/agent/subagents/{pdf-ops,pdf-markdown}.ts",
-			"node_modules/{@xmldom/xmldom,yauzl,pend,@napi-rs/canvas}/**/*",
 			"node_modules/pdfjs-dist/standard_fonts/**/*",
 			// Wave E (2026-10-10): pdf_render paints via @napi-rs/canvas — its
 			// platform binary (@napi-rs/canvas-<platform>-<arch>) is a dynamic
