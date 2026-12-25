@@ -240,7 +240,6 @@ button:disabled { cursor:not-allowed; }
  .settings-frame nav hr { display:none; }
  .settings-frame nav button { width:auto; white-space:nowrap; }
  .settings-group > div { padding-inline:16px; }
- .onboarding-story .landscape-caption { display:none; }
 }
 @media(max-width:540px) {
  .workspace-topbar { height:60px; padding-inline:12px; }

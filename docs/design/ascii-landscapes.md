@@ -12,7 +12,7 @@ The user chose "Morning" from four versions of a light redesign and asked for mo
 | Lesson and practice | Tall above the title, closing to a band as you scroll; the session keeps the same scene every time |
 | New session, new practice, Notebook without pages | Fills the free height above the heading |
 | Chains | A band above the table |
-| Sign-in and setup | Full height beside the form, or above it on a phone |
+| Sign-in and setup | Full height beside the form, or above it on a phone, with a picker for all nine scenes along its foot. On the first visit of a tab session it opens full screen |
 | Sidebar, Settings, model setup, lesson setup | A small window |
 | Sessions on Home | A still that plays on hover or focus |
 | A demo or picture being built | A window in its card |
