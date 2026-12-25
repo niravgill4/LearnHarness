@@ -16,7 +16,6 @@ Original artwork: [ASCII Magic](https://www.ascii-magic.com/ascii). The gallery 
 
 MP4 derivatives remove the export's black perimeter, resize to 1440px wide, encode H.264 at 24fps (CRF 24, yuv420p, faststart), and discard audio. WebP posters use the matching source at one second. Reproduction: `scripts/prepare-landscapes.mjs` takes the nine source paths in the order above. Source content is preserved; only crop, size and compression change. No native image generation was used.
 
-## Derivatives the app draws from
+## Small copies
 
-- `clear/`: 320px copies with the printed dots averaged away, so the app's ASCII renderer can read each scene's color and light. Made from the MP4s above by `scripts/clear-landscapes.py`.
-- `ascii/`: small stills for session thumbnails, the sidebar, dialog corners and browsers without WebGL. Each is a capture of the app's own renderer (`lib/ascii-landscape-renderer.ts`) drawing the `clear/` clip on light and dark paper.
+`small/` holds a 560px video and still of each scene for the sidebar, session thumbnails and dialog headers, where the full file would shimmer and waste decoding. Scaled with area averaging from the MP4s above (H.264, CRF 25, 24fps). Three exports carry black side bars (lighthouse-storm, cherry-blossom-river, floating-islands); the small copies crop them, and CSS crops them on the full files. `scripts/prepare-landscapes.mjs` makes these too.

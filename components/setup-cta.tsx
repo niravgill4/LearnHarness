@@ -89,7 +89,7 @@ export function ZeroKeysPill({ onOpen, inline = false }: { onOpen: () => void; i
 			Add a provider key
 		</button>
 	);
-	return inline ? button : <div className="pointer-events-auto mb-2 flex justify-center">{button}</div>;
+	return inline ? button : <div className="pointer-events-auto mb-2 flex justify-start">{button}</div>;
 }
 /** Pure: the strong slot is pinned to a provider whose key is GONE (owner
  *  interlude, 2026-09-25 — the original deleted-key scenario). The catalog

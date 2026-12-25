@@ -120,7 +120,7 @@
     "typographyMeta": {
       "studio-display": {
         "displayName": "Studio display",
-        "purpose": "The home heading beside the landscape; 40px on phones."
+        "purpose": "The home heading under the landscape window; 36px on phones."
       },
       "lesson-display": {
         "displayName": "Lesson display",
@@ -219,23 +219,23 @@
       "refersTo": null,
       "description": "The printed still beside a session, in the sidebar and in dialog corners.",
       "html": "<span class=\"ds-ascii\" aria-hidden=\"true\"></span>",
-      "css": ".ds-ascii{display:block;width:104px;height:75px;border-radius:14px;background:url(\"/landscapes/ascii/sea-cliff-puffins.webp\") center/cover}"
+      "css": ".ds-ascii{display:block;width:104px;height:75px;border-radius:14px;background:url(\"/landscapes/small/sea-cliff-puffins.webp\") center/cover}"
     }
   ],
   "narrative": {
     "northStar": "A morning desk with a window onto the landscape.",
-    "overview": "Cognera is white paper on a sage frame, with deep green ink and one green action color. Large, plain headings say where you are; the learning material sits directly on the page with very few boxes. The personality comes from nine ASCII landscapes, drawn live in real characters, that open at the edge of every main screen and thin out into the page.",
+    "overview": "Cognera is white paper on a sage frame, with deep green ink and one green action color. Large, plain headings say where you are; the learning material sits directly on the page with very few boxes. The personality comes from nine ASCII landscapes, played as full-strength videos in crisp framed windows on every main screen.",
     "keyCharacteristics": [
       "White reading paper, a quiet sage frame, one green for every action.",
-      "ASCII landscapes on every screen, printed dark enough to read as characters.",
+      "An ASCII video on every main screen: large, sharp-edged, never faded or tinted.",
       "Big headings (40 to 76px), body text at 16px, and nothing smaller than 13px.",
       "Round controls at least 32px high, and soft shadows instead of outlines for things you can press.",
       "The same layout on a phone, a tablet and a wide window."
     ],
     "rules": [
       {
-        "name": "The Readable Foreground Rule",
-        "body": "The landscape thins out to paper before it reaches text. Controls that float over it sit on a solid surface. Never print characters behind a form, a question or a learning record.",
+        "name": "The Window Rule",
+        "body": "Each video sits in a rounded frame with a clear edge, never faded, tinted or lowered in opacity. Text sits beside or below a window; controls over one have a solid surface.",
         "section": "colors"
       }
     ],
@@ -246,7 +246,7 @@
       "Do verify menus, expanded questions, long text, and narrow or short layouts in the rendered application."
     ],
     "donts": [
-      "Don't fade the ASCII art to a faint texture. Where it shows, it should read as characters.",
+      "Don't fade, tint, blur or redraw the ASCII videos. Play the supplied files.",
       "Don't replace accessible focus with visual subtlety.",
       "Don't replace supplied artwork with generated substitutes, stock scenes or remote embeds.",
       "Don't put landscape motion behind reading text or learning records."

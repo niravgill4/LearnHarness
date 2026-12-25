@@ -102,8 +102,6 @@ interface ClusterGroup {
 /** The table's pure body — exported for SSR pins (the render-suite
  *  discipline). All state (query, sort, selection, expansion) arrives
  *  via props; the overlay wrapper below owns it. */
-const chainsEdge = (width: number) => [90, 0, 0, Math.min(1000, width * 0.8)] as const;
-
 export function ChainTableBody({
 	nodes,
 	chains: storedChains,
@@ -320,7 +318,7 @@ export function ChainTableBody({
 			    chain table names nothing, so its bar carries counts + search +
 			    close only. Search + close carve out with lh-no-drag (the mask
 			    law: later in the DOM). */}
-			<div className="chains-art" aria-hidden="true"><AsciiLandscape edge={chainsEdge} focus={0.55} /></div>
+			<div className="chains-art lh-window" aria-hidden="true"><AsciiLandscape /></div>
 			<TopBar sidebarToggle={!pickerChrome}>
 				<span className="chains-count min-w-0 flex-1 truncate">
 					{chains.length} {chains.length === 1 ? "chain" : "chains"} · {nodes.length} {nodes.length === 1 ? "node" : "nodes"}

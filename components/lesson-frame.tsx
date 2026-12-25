@@ -7,15 +7,11 @@ import { latestTree, type PopupMessage } from "@/components/plan-block";
 import { useStickToBottomContext } from "use-stick-to-bottom";
 import { derivedNodeStatus, derivePlanStatuses } from "@/src/core";
 
-const headerEdge = (width: number) => width > 700
-	? [170, 0, 0, Math.min(980, width * 0.86)] as const
-	: [110, 0, 0, width * 0.7] as const;
-
-/** The lesson's own landscape behind its header. Tall while the title is on
- *  screen, a band behind the top bar once reading starts (CSS clips it, so
- *  the drawing itself never resizes). */
+/** The lesson's own landscape, in a window behind the top bar. It opens tall
+ *  above the title and closes to a band as the lesson scrolls (LessonTitle
+ *  reports the distance), so text never runs over the picture. */
 export function LessonLandscape({ chatId }: { chatId: string }) {
-	return <div className="lesson-landscape" aria-hidden="true"><AsciiLandscape scene={landscapeIndexFor(chatId)} edge={headerEdge} focus={0.6} /></div>;
+	return <div className="lesson-landscape lh-window" aria-hidden="true"><AsciiLandscape scene={landscapeIndexFor(chatId)} /></div>;
 }
 
 /** The lesson title, large, at the start of the transcript. While it is on
@@ -32,7 +28,13 @@ export function LessonTitle({ title, onRename }: { title: string; onRename: () =
 			page.toggleAttribute("data-title-visible", entries.at(-1)?.isIntersecting ?? false);
 		}, { root: scrollRef.current, threshold: 0.35 });
 		observer.observe(element);
-		return () => { observer.disconnect(); page.removeAttribute("data-title-visible"); };
+		// The window closes at the speed of the scroll. Written to the style
+		// directly: nothing here renders per frame.
+		const scroller = scrollRef.current;
+		const fold = () => page.style.setProperty("--lesson-scroll", `${Math.min(400, Math.max(0, Math.round(scroller?.scrollTop ?? 0)))}px`);
+		fold();
+		scroller?.addEventListener("scroll", fold, { passive: true });
+		return () => { observer.disconnect(); scroller?.removeEventListener("scroll", fold); page.removeAttribute("data-title-visible"); page.style.removeProperty("--lesson-scroll"); };
 	}, [scrollRef]);
 	return (
 		<div ref={ref} className="lesson-title">

@@ -5,7 +5,7 @@ import { CheckIcon, SettingsIcon, XIcon } from "lucide-react";
 import { JobsContext } from "@/components/jobs-context";
 import { ChatActionsContext } from "@/components/chat";
 import { isModelsRefusal, isProviderKeyRefusal, type JobKind, type JobRecord } from "@/src/core";
-import { landscapeIndexFor, landscapeThumb } from "@/components/ascii-landscape";
+import { AsciiLandscape, landscapeIndexFor } from "@/components/ascii-landscape";
 import { BrailleSpinner } from "@/components/braille-spinner";
 
 /**
@@ -96,8 +96,8 @@ function DispatchActivityCard({ job, label }: { job: JobRecord | null; label: st
 			className="lh-card bg-card text-card-foreground"
 			data-testid="dispatch-card"
 		>
-			{/* The learner's own AI is making this; the wait is printed, not blank. */}
-			<div className="dispatch-art" style={landscapeThumb(landscapeIndexFor(job?.toolCallId ?? label), true)} aria-hidden="true" />
+			{/* The learner's own AI is making this; the wait has a view. */}
+			<div className="dispatch-art lh-window" aria-hidden="true"><AsciiLandscape scene={landscapeIndexFor(job?.toolCallId ?? label)} /></div>
 			<div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
 				{/* The working-state grammar (owner, streaming round 2026-10-01):
 				    the Braille spinner replaces the pulsing dot — one indicator
