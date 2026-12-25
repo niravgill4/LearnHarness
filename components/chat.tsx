@@ -176,6 +176,18 @@ export const ChatActionsContext = createContext<{
 	openSetup: () => void;
 } | null>(null);
 
+/** The transport throws a failed response's body as the message. Show the
+ *  sentence inside `{"error":"…"}`, never the braces. */
+export function readableError(message: string): string {
+	try {
+		const body = JSON.parse(message) as { error?: unknown };
+		const inner = typeof body.error === "string" ? body.error : (body.error as { message?: unknown } | undefined)?.message;
+		return typeof inner === "string" && inner ? inner : message;
+	} catch {
+		return message;
+	}
+}
+
 /** The BYOK refusal envelope from the transport's error text: the
  *  DefaultChatTransport throws the 503 body VERBATIM as the error message,
  *  so the machine-readable {code, missing} shape survives to here. Real
@@ -2028,7 +2040,7 @@ export function Chat({
 							{openingError && <p role="alert" className="text-sm text-destructive">{OPENING_PROMPT_FAILURE}</p>}
 							{error && (
 								<div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm">
-									<span>Something went wrong: {error.message}</span>
+									<span>Something went wrong: {readableError(error.message)}</span>
 									{retryable && (
 										<Button variant="outline" size="xs" data-testid="retry-failed-turn" onClick={retryFailedTurn}>
 											Retry
@@ -2114,7 +2126,7 @@ export function Chat({
 										type="button"
 										data-testid="setup-cta"
 										onClick={() => setSetupOpen(true)}
-										className="rounded-sm border border-border bg-card px-3 py-1.5 font-ui text-xs text-foreground transition-colors hover:border-muted-foreground/50 hover:bg-accent cursor-pointer"
+										className="lh-setup-notice"
 									>
 										Set up your models
 									</button>

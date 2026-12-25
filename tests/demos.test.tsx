@@ -206,6 +206,7 @@ describe("demo bridge", () => {
 		const srcDoc = buildDemoSrcDoc("<!doctype html><html><body><canvas id=\"c\"></canvas></body></html>");
 		assert.match(srcDoc, /\[hidden\][^{]*\{display:none!important\}/, "a step the page hides stays hidden, whatever display rule the page gives it");
 		assert.match(srcDoc, /demo-resize/);
+		assert.match(srcDoc, /demo-measure/);
 		assert.match(srcDoc, /demo-error/);
 		assert.match(srcDoc, /ResizeObserver/);
 		assert.match(srcDoc, /window\.addEventListener\("error"/);

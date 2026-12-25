@@ -276,3 +276,17 @@
  .onboarding-page[data-scene="0"] .onboarding-small { margin-top:8px; }
 }
 @media(max-width:380px) { .onboarding-providers { grid-template-columns:1fr; } .onboarding-progress li { padding:0 6px; font-size:13px; } }
+
+/* Phones: progress reads as five even bars, not ticks scattered across the row. */
+@media(max-width:860px) {
+ .onboarding-progress { margin-bottom:22px; }
+ .onboarding-progress ol { gap:6px; }
+ .onboarding-progress li { flex:1; min-height:5px; height:5px; margin:0; padding:0; border-radius:99px; background:var(--ob-line); }
+ .onboarding-progress li:is([data-complete="true"],[aria-current]) { background:var(--ob-accent); }
+ .onboarding-progress li:first-child { margin-left:0; }
+ .onboarding-progress-selection { display:none; }
+ .onboarding-progress-number,.onboarding-progress-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+}
+.onboarding-step .onboarding-slot-tabs { gap:6px; }
+.onboarding-slot-tabs button { padding-inline:9px; }
+.onboarding-slot-tabs strong { font-size:13.5px; letter-spacing:-.01em; text-wrap:balance; }

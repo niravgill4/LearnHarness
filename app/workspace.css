@@ -91,7 +91,7 @@ button:disabled { cursor:not-allowed; }
 .landscape-miniature .landscape-control-actions svg { width:14px; height:14px; }
 @media(max-height:760px) { .sidebar-landscape { display:none; } }
 /* Home already opens on the same scene, with its own controls. */
-.workspace-frame:has(.studio-hero) .sidebar-landscape { display:none; }
+.workspace-frame:has(.studio-hero,.draft-window,.chains-art,.nb-empty-art,.lh-missing) .sidebar-landscape { display:none; }
 
 /* ---- Top bar ---- */
 .workspace-topbar { position:relative; flex-shrink:0; height:64px; min-height:60px; border:0; background:transparent; box-shadow:none; }
@@ -249,6 +249,8 @@ button:disabled { cursor:not-allowed; }
  .model-picker-trigger { max-width:148px; }
  .composer-toolbar:has([data-testid="home-mode-switch"]) > div:first-child { align-self:flex-start; }
  .composer-toolbar:has([data-testid="home-mode-switch"]) [data-testid="model-control"] { margin-left:-46px; }
+ /* The microphone sits above Send, not adrift beside the switch. */
+ .composer-toolbar:has([data-testid="home-mode-switch"]) .dictation-slot:not(:has([data-testid="dictation-meter"])) { position:absolute; top:3px; right:-46px; }
  .workspace-topbar [data-testid="plan-chip"] { width:36px; padding:0; justify-content:center; font-size:0; }
  .learner-message { max-width:92%; }
  [data-testid="model-menu"] { right:12px !important; left:12px !important; width:auto; }
@@ -261,16 +263,19 @@ button:disabled { cursor:not-allowed; }
 
 /* ---- Lesson ---- */
 .lesson-view { container:lesson/inline-size; }
-/* Open: a tall window with the title under it. --lesson-scroll closes it to
-   the band behind the top bar, at the speed of the scroll. */
-.lesson-landscape { --open:300px; --band:104px; pointer-events:none; position:absolute; z-index:1; top:10px; right:10px; left:10px; height:max(var(--band),calc(var(--open) - var(--lesson-scroll,400px))); }
+/* A tall window above the title. It scrolls away whole, at the speed of the
+   lesson, and leaves the top bar on clean paper: a sliver of picture behind
+   the controls read as noise. */
+.lesson-landscape { --open:300px; pointer-events:none; position:absolute; z-index:1; top:10px; right:10px; left:10px; height:var(--open); transform:translate3d(0,calc(-1 * var(--lesson-scroll,400px)),0); }
 .lesson-view > :is(.workspace-topbar,.learning-journey) { position:relative; z-index:2; }
 .session-page .workspace-topbar { padding-inline:24px; }
-.session-page [data-testid="coverage-ring"] { background:var(--raised); box-shadow:var(--lift-1); border-radius:50%; }
+.session-page [data-testid="coverage-ring"] { width:36px; height:36px; background:var(--raised); box-shadow:var(--lift-1); border-radius:50%; }
 .session-page .workspace-topbar > input[data-plugin-chrome-title] { height:38px; padding:0 15px; border-radius:99px; background:var(--raised); box-shadow:0 0 0 2px var(--lh-accent); }
 .session-page .workspace-topbar > button[data-plugin-chrome-title] { min-height:36px; padding:0 15px; border-radius:99px; background:var(--raised); box-shadow:var(--lift-1); font-size:15px; }
 .session-page .workspace-topbar > button[data-plugin-chrome-title] { transition:opacity .2s ease,background-color .16s ease; }
 .session-page[data-title-visible] .workspace-topbar > button[data-plugin-chrome-title]:not(:focus-visible) { opacity:0; }
+/* Once the title has gone, the lesson slips softly under the header. */
+.session-page:not([data-title-visible]) .learning-journey::after { content:""; position:absolute; top:100%; right:0; left:0; height:22px; background:linear-gradient(var(--background),transparent); pointer-events:none; }
 .lesson-title { padding:218px 0 28px; }
 .lesson-title h1 { max-width:12em; font-family:var(--font-title); font-size:clamp(32px,5cqi,56px); font-weight:680; line-height:1.03; letter-spacing:-.04em; text-wrap:balance; }
 .lesson-title button { text-align:left; cursor:text; border-radius:10px; }
@@ -321,6 +326,9 @@ button:disabled { cursor:not-allowed; }
  .learning-journey li:not([aria-current]) { padding:0 9px; }
  .learning-journey li:not([aria-current]) span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
  .lesson-landscape { --open:220px; right:8px; left:8px; top:8px; }
+ .session-page .workspace-topbar > :is(button,input)[data-plugin-chrome-title] { min-width:0; max-width:none; flex:0 1 auto; }
+ /* The phase is already named in the strip below, so the chip keeps its dot. */
+ .session-page .workspace-topbar [data-testid="phase-chip"]:not([data-phase="practice"]) { width:36px; height:36px; justify-content:center; gap:0; padding:0; font-size:0; }
  .lesson-title { padding:136px 0 22px; }
  .lesson-chip { padding:0 11px; }
 }
@@ -421,16 +429,46 @@ button.lh-pop { border-radius:50%; box-shadow:var(--lift-1); }
 .settings-frame nav button svg { color:var(--muted-foreground); }
 .settings-frame nav [aria-current="true"] { background:var(--bubble); font-weight:600; }
 .settings-frame nav [aria-current="true"] svg { color:var(--lh-accent); }
-.settings-frame > .landscape-corner { top:14px; right:78px; left:244px; width:auto; height:68px; }
 .setup-frame > .landscape-corner { left:330px; }
 .setup-frame :is(p,span,button,input,h3) { font-size:15px; }
 .setup-frame [data-testid="setup-stage-keys"] { padding:0 8px 12px; }
 .setup-frame [data-testid="setup-stage-keys"] .max-w-96 { max-width:none; }
 .settings-frame nav > div:last-child > hr:last-child { display:none; }
 .landscape-corner { position:absolute; z-index:-1; top:12px; right:12px; width:min(46%,440px); height:104px; overflow:hidden; border-radius:18px; }
-@media(max-width:640px) { .settings-frame > .landscape-corner { top:10px; right:70px; left:160px; height:48px; border-radius:14px; } }
 @media(max-width:640px) { .setup-frame.settings-frame { height:auto; max-height:calc(100dvh - 16px); } .setup-frame > .landscape-corner { display:none; } }
 .teach-setup-panel > .landscape-corner { top:16px; right:76px; width:230px; height:92px; }
 .teach-setup-panel .teach-setup-header > :not(.teach-setup-topline) { max-width:calc(100% - 270px); }
 @media(max-width:640px) { .teach-setup-panel > .landscape-corner { display:none; } .teach-setup-panel .teach-setup-header > :not(.teach-setup-topline) { max-width:none; } }
 @media(max-height:760px) { .lesson-landscape { --open:210px; } .lesson-view .lesson-title { padding-top:128px; } .lesson-view[data-rail] .lesson-rail { transform:translateY(max(0px,calc(106px - var(--lesson-scroll,400px)))); } }
+
+/* ---- "Connect a model" notice above the composer ---- */
+.lh-setup-notice { display:inline-flex; min-height:36px; cursor:pointer; align-items:center; gap:8px; padding:0 15px 0 13px; border-radius:99px; background:var(--bubble); color:var(--foreground); font-family:var(--font-ui); font-size:13px; font-weight:600; transition:background-color .16s ease,scale .16s ease; }
+.lh-setup-notice svg { width:15px; height:15px; color:var(--lh-accent); }
+.lh-setup-notice:active { scale:.97; }
+@media(hover:hover) and (pointer:fine) { .lh-setup-notice:hover { background:color-mix(in oklab,var(--bubble) 90%,var(--foreground)); }  }
+
+/* ---- A page or session that isn't there ---- */
+.lh-missing { display:flex; height:100%; min-height:0; flex-direction:column; gap:28px; overflow-y:auto; padding:10px; }
+.lh-missing-art { flex:1 1 auto; min-height:180px; }
+.lh-missing-copy { flex:none; width:100%; max-width:47rem; margin:0 auto; padding:0 18px 32px; }
+.lh-missing h1 { font-family:var(--font-title); font-size:clamp(32px,4.2vw,48px); font-weight:680; line-height:1.04; letter-spacing:-.04em; text-wrap:balance; }
+.lh-missing p { margin-top:10px; color:var(--muted-foreground); text-wrap:pretty; }
+.lh-missing-actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:22px; }
+.lh-missing-actions a { display:inline-flex; min-height:44px; align-items:center; padding:0 20px; border-radius:99px; background:var(--raised); box-shadow:var(--lift-1); font-size:15px; font-weight:600; transition:scale .16s ease; }
+.lh-missing-actions a:first-child { background:var(--lh-accent); color:var(--primary-foreground); }
+.lh-missing-actions a:active { scale:.97; }
+
+/* ---- Settings: the window sits under the section list, not across the header ---- */
+@media(min-width:641px) {
+ .settings-frame:not(.setup-frame) > .landscape-corner { top:auto; right:auto; bottom:16px; left:16px; width:184px; height:148px; }
+ .settings-frame:not(.setup-frame) nav { padding-bottom:180px; }
+}
+@media(max-width:640px),(max-height:640px) { .settings-frame:not(.setup-frame) > .landscape-corner { display:none; } .settings-frame:not(.setup-frame) nav { padding-bottom:12px; } }
+
+/* The answer field already shows focus on its rounded edge. */
+.lh-answer-field :is(textarea,input,[data-file-path-input] *):focus-visible { outline:none; }
+
+/* ---- "Delete this?" and "Stop this turn?": readable, with real buttons ---- */
+:is([data-testid="delete-session-dialog"],[data-testid="delete-node-dialog"],[data-testid="delete-source-dialog"],[data-testid="abort-turn-dialog"]) h2 { font-family:var(--font-title); font-size:20px; font-weight:660; letter-spacing:-.02em; line-height:1.2; }
+:is([data-testid="delete-session-dialog"],[data-testid="delete-node-dialog"],[data-testid="delete-source-dialog"],[data-testid="abort-turn-dialog"]) .text-xs { font-size:14px; line-height:1.5; }
+:is([data-testid="delete-session-dialog"],[data-testid="delete-node-dialog"],[data-testid="delete-source-dialog"],[data-testid="abort-turn-dialog"]) button.rounded-sm { min-height:38px; padding-inline:18px; border-radius:99px; font-weight:600; }

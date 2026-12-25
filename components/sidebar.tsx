@@ -783,7 +783,7 @@ function SessionsSidebar() {
 				</div>
 
 				<div className="sidebar-search px-3 mb-2">
-					<Hint label="Search sessions" action="sessions-search" side="bottom">
+					<Hint label="Search sessions" action="sessions-search" side="right">
 					<span className="relative flex w-full">
 						<Input
 							ref={searchRef}
