@@ -33,8 +33,8 @@ values must be finite, and the script's own worked examples must come out right.
 **Which way first.** `writesGoodPages` in `demo-builder.ts` decides. Current large Claude, GPT and Gemini models start
 with a free page when a browser can test it, as they did before the engine existed. Everything else starts with the
 engine: other models, and every model on a server without a browser. Only Claude and small open models (Qwen 2.5 3B and
-7B, Gemma 3 4B) have been tried. Claude's free pages all worked; the small models' pages were broken. In a blind
-comparison of eight pairs (Sonnet and Haiku, four topics), Claude's free pages were clearer than its engine pages in
+7B, Gemma 3 4B) have been tried. Claude's free pages all worked; the small models' pages were broken. In a
+comparison of eight shuffled pairs (Sonnet and Haiku, four topics), Claude's free pages were clearer than its engine pages in
 seven, mainly because the drawing was larger and each view showed only its own controls and numbers. A free page from a
 model that is not on the list must prove a value with a probe.
 
