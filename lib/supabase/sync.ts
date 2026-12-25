@@ -132,6 +132,7 @@ export async function restoreChatFromCloud(chatId: string, userId: string, clien
 			return { ...saved, id: chatRow.id, title: chatRow.title,
 				kind: chatRow.kind === "practice" ? "practice" : "teach",
 				createdAt: chatRow.created_at, updatedAt: chatRow.updated_at,
+				accountId: userId,
 			} as ChatRecord;
 		}
 
@@ -175,6 +176,7 @@ export async function restoreChatFromCloud(chatId: string, userId: string, clien
 			settings: (chatRow.record as Partial<ChatRecord>|null)?.settings,
 			tree: planData?.tree ? (planData.tree as PlanTree) : undefined,
 			turns: turns.length > 0 ? turns : undefined,
+			accountId: userId,
 		};
 	} catch (err) {
 		console.error(`[supabase-sync] Failed to restore chat ${chatId}:`, err);

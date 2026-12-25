@@ -164,6 +164,7 @@ export interface ChatRecord {
     settings?: ChatSettings;
     sideChats?: SideChatThread[];
     version?: number;
+    accountId?: string;
 }
 ```
 
@@ -184,6 +185,7 @@ export interface ChatRecord {
 - [settings](#chatrecord-settings)
 - [sideChats](#chatrecord-sidechats)
 - [version](#chatrecord-version)
+- [accountId](#chatrecord-accountid)
 
 ### ChatRecord id
 
@@ -285,6 +287,14 @@ so a downgraded app cannot rewrite an unsupported record.
 
 ```ts
 version?: number;
+```
+
+### ChatRecord accountId
+
+The cloud account this copy belongs to; absent in local mode.
+
+```ts
+accountId?: string;
 ```
 
 ## ChatSettings
