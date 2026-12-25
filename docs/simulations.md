@@ -53,6 +53,13 @@ produces a screenshot. In trials with Claude (Sonnet and Haiku) it fixed all thr
 (swapped axis words, a white dot on white, two labels on top of each other). On the seven real demos it looked at, it
 changed four in small ways and left three alone, and added 11 to 56 seconds. No other provider has been tried.
 
+**The hosted site.** A Vercel function has no browser, and these pages are written by a model, so they are not opened
+next to the server's secrets. Each demo build gets its own Vercel Sandbox (`sandbox-browser.ts`), which installs a
+pinned Chromium from the package registry, then loses all network access, checks the pages and is deleted.
+`demo-page.ts` is the same page code the desktop runs, copied into the sandbox as is. If the sandbox can't be had, for
+example because the plan's monthly allowance is used up, the build goes on without a browser, on the engine route. A
+build has 250 s there, so a look is skipped or cut short when little is left.
+
 **Safety.** The frame stays `sandbox="allow-scripts"`. Simulation documents also carry a policy that blocks all network
 access. Only the script is saved with the lesson, so saved simulations pick up later engine improvements. Keep `sim({...})`
 backward compatible: saved scripts depend on it.
