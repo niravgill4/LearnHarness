@@ -37,10 +37,6 @@ export type DraftPick = { id: string; name: string; statement: string };
  * server-side (per-session models, owner 2026-09-28).
  */
 
-const draftEdge = (width: number) => width > 760
-	? [260, 0, 0, Math.min(1000, width * 0.9)] as const
-	: [170, 0, 0, 0] as const;
-
 /**
  * Create, safely hand over the full opening text, then return a short
  * /chat/<id> target. Storage/creation failures leave the caller's draft
@@ -174,7 +170,7 @@ export function DraftShell({
 		 * verbatim: a drag mask first in the DOM, a floating reopen toggle
 		 * (the only pointer-events-auto spot), then the heading. The chain picker then owns the column top exactly
 		 * like the graph view's — no stacked bars. */
-		<div className="relative flex h-dvh apple-canvas-bg">
+		<div className="draft-page relative flex h-dvh apple-canvas-bg">
 			{/* Window-drag strip — deliberately FIRST in the DOM (the mask
 			    law: no-drag subtraction resolves by DOM order, so every
 			    carved control later in the tree subtracts correctly). */}
@@ -185,7 +181,7 @@ export function DraftShell({
 					    pointer-events-none so nothing here blocks the empty-state
 					    area; the blob and the stats row re-enable it themselves. */}
 					<div className="draft-start pointer-events-none">
-						<AsciiLandscape edge={draftEdge} focus={0.45} />
+						<div className="draft-window lh-window"><AsciiLandscape /></div>
 						<div className="draft-heading">
 							<h1>{mode === "practice" ? "New practice session" : "New session"}</h1>
 							<p>

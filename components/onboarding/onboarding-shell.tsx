@@ -19,10 +19,6 @@ const story = [
 const stages = ["Account", "Models", "Pace", "Tour", "Curiosity"];
 const SceneContext = createContext<{ setStep: (step: number) => void } | null>(null);
 const ease = [.23, 1, .32, 1] as const;
-/* Wide: the art thins out toward the form. Narrow: it sits above it. */
-const storyEdge = (width: number) => (typeof window !== "undefined" && window.innerWidth <= 860
-	? [120, 0, 0, 0] as const
-	: [0, 0, 0, Math.min(460, width * .5)] as const);
 
 export function OnboardingFrame({ children }: { children: ReactNode }) {
 	const pathname = usePathname();
@@ -35,7 +31,7 @@ export function OnboardingFrame({ children }: { children: ReactNode }) {
 		<a href="#onboarding-form" className="onboarding-skip">Skip to account setup</a>
 		<div className="onboarding-layout">
 			<section className="onboarding-story" aria-label="Welcome to Cognera">
-				<AsciiLandscape cell={14} edge={storyEdge} focus={.5} />
+				<AsciiLandscape />
 				<LandscapeControls />
 				<motion.div className="onboarding-story-copy" key={step} initial={reduced ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .22, ease }}><h1>{content.title}</h1><p>{content.description}</p></motion.div>
 			</section>

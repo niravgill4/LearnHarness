@@ -33,10 +33,9 @@ test("calibration counts the actual passage and rejects interrupted, impossible 
 	assert.equal(countReadingWords("One small-change isn’t two. 42!"), 5);
 	assert.equal(pace.wpm, READING_WORD_COUNT);
 	assert.deepEqual(parseReadingPace(pace), pace);
-	assert.deepEqual(
-		parseReadingPace(measureReadingPace(READING_PASSAGE.id, 53234.6)),
-		measureReadingPace(READING_PASSAGE.id, 53234.6),
-	);
+	const measured = measureReadingPace(READING_PASSAGE.id, 53234.6);
+	assert.ok(measured);
+	assert.deepEqual(parseReadingPace(measured), measured);
 	for (const duration of [0, -1, NaN, Infinity, 1, 10000, 21 * 60000, "60000"])
 		assert.equal(measureReadingPace(READING_PASSAGE.id, duration), null);
 	assert.equal(measureReadingPace("other-passage", 60000), null);
