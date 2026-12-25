@@ -133,30 +133,46 @@ export class Sim {
 	private auto?: Bounds;
 	private readonly ctx: Ctx;
 	private inSetup = false;
+	private seenState?: { raw: any; proxy: any };
 
-	constructor(raw: unknown) {
+	/** `misses` collects names the author read that do not exist, with the name that was probably meant. */
+	constructor(raw: unknown, private readonly misses?: Set<string>) {
 		this.spec = readSpec(raw);
 		for (const c of this.spec.controls) if (c.type !== "button") this.p[c.id] = c.value;
 		const self = this;
 		const watched = new Proxy(this.p, {
-			get(target, key) { if (self.inSetup && typeof key === "string" && key in target) self.startsFrom.add(key); return target[key as string]; },
+			get(target, key) { if (typeof key !== "string") return undefined; if (key in target) { if (self.inSetup) self.startsFrom.add(key); return target[key]; } if (Object.hasOwn(self.s, key)) return self.s[key]; self.missed("c.p", key); return undefined; },
 			set(target, key, value) { const c = self.spec.controls.find((x) => x.id === key); if (!c) throw new Error(`c.p.${String(key)} is not a control. Keep changing values in c.s.`); target[c.id] = self.fit(c, value); return true; },
 		});
 		// The shape list is swapped per frame, so the pen writes through a stable proxy array.
 		const sink = new Proxy([] as Shape[], { get: (_, k) => (k === "length" ? self.shapes.length : k === "push" ? (x: Shape) => self.shapes.push(x) : (self.shapes as any)[k]) });
 		const pen = createPen(sink, () => self.range, this.trails, () => self.t);
-		this.ctx = Object.create(null, Object.getOwnPropertyDescriptors({
+		const base = Object.create(null, Object.getOwnPropertyDescriptors({
 			...pen, dt: this.spec.dt,
 			random: () => { self.usesRandom = true; return self.rng(); },
 		})) as Ctx;
-		const get = (keys: string[], g: () => unknown, set?: (v: any) => void) => { for (const k of keys) Object.defineProperty(this.ctx, k, { get: g, set, enumerable: true, configurable: true }); };
+		const get = (keys: string[], g: () => unknown, set?: (v: any) => void) => { for (const k of keys) Object.defineProperty(base, k, { get: g, set, enumerable: true, configurable: true }); };
 		get(["p", "params", "controls"], () => watched);
-		get(["s", "state"], () => self.s, (v) => { self.s = v; });
+		get(["s", "state"], () => self.state(), (v) => { self.s = self.plain(v) ?? {}; });
 		get(["t", "time"], () => { self.readsTime = true; return self.t; });
 		get(["view"], () => self.range);
+		// Authors often write c.length for c.p.length, or c.angle for c.s.angle. Both are clear enough to honor.
+		this.ctx = new Proxy(base, { get(target, key) { if (typeof key !== "string") return undefined; if (key in target) { if (self.misses && self.misses.size < 4 && typeof target[key] === "function" && (key in self.p || Object.hasOwn(self.s, key))) self.misses.add(`c.${key} is a drawing function. For the value write c.${key in self.p ? "p" : "s"}.${key}.`); return target[key]; } if (key in self.p) return watched[key]; if (Object.hasOwn(self.s, key)) return self.s[key]; self.missed("c", key); return undefined; } });
 		this.reset();
 	}
 
+	private missed(where: "c" | "c.p" | "c.s", key: string): void {
+		if (!this.misses || this.misses.size > 3 || key === "toJSON" || key === "then") return;
+		const meant = where !== "c.p" && key in this.p ? `That is a control: use c.p.${key}.` : `Controls: ${Object.keys(this.p).join(", ") || "none"}. State from setup(c): ${Object.keys(this.s).join(", ") || "none"}.`;
+		this.misses.add(`${where}.${key} does not exist. ${meant}`);
+	}
+	/** While checking, the state reports reads of names it does not have. */
+	private state(): any {
+		if (!this.misses || !this.s || typeof this.s !== "object" || Array.isArray(this.s)) return this.s;
+		if (this.seenState?.raw !== this.s) this.seenState = { raw: this.s, proxy: new Proxy(this.s, { get: (target, key) => { if (typeof key === "string" && !(key in target)) this.missed("c.s", key); return target[key]; } }) };
+		return this.seenState!.proxy;
+	}
+	private plain(v: any): any { return v && v === this.seenState?.proxy ? this.seenState!.raw : v; }
 	private fit(c: Control, value: any): Value {
 		if (c.type === "range") { const n = Number(value); if (!Number.isFinite(n)) throw new Error(`Control "${c.id}" was set to ${value}`); return Math.min(c.max, Math.max(c.min, n)); }
 		if (c.type === "toggle") return !!value;
@@ -180,14 +196,14 @@ export class Sim {
 		this.seed = seed; this.rng = randomFrom(seed); this.t = 0; this.done = false; this.trails.clear();
 		this.inSetup = true;
 		this.s = {};
-		try { const made = this.call("setup", () => this.spec.setup?.(this.ctx)); if (made && typeof made === "object") this.s = made; }
+		try { const made = this.call("setup", () => this.spec.setup?.(this.ctx)); if (made && typeof made === "object") this.s = this.plain(made); }
 		finally { this.inSetup = false; }
 	}
 	/** Advance by one fixed step. */
 	tick(): void {
 		if (this.done) return;
 		if (this.spec.rates) this.call("rates", () => this.integrate());
-		if (this.spec.step) { const r = this.call("step", () => this.spec.step!(this.ctx)); if (r && typeof r === "object") this.s = r; else if (r === false) this.done = true; }
+		if (this.spec.step) { const r = this.call("step", () => this.spec.step!(this.ctx)); if (r && typeof r === "object") this.s = this.plain(r); else if (r === false) this.done = true; }
 		this.t += this.spec.dt;
 		if (this.spec.duration !== undefined && this.t >= this.spec.duration - 1e-9) this.done = true;
 		if (this.spec.until && this.call("until", () => this.spec.until!(this.ctx))) this.done = true;

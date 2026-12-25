@@ -19,14 +19,16 @@ export function checkSim(raw: unknown, options: { requireTest?: boolean; beat?: 
 	const problems: string[] = [], notes: string[] = []; const beat = options.beat ?? (() => {}); const now = options.now ?? (() => Date.now()); const budget = options.budgetMs ?? 6000; const began = now();
 	const report: SimReport = { ok: false, problems, notes, tests: { passed: 0, total: 0 }, controls: [], readouts: [], animated: false };
 	const add = (text: string) => { if (!problems.includes(text) && problems.length < 8) problems.push(text); };
-	const attempt = (where: string, f: () => void) => { try { f(); return true; } catch (e) { add(`${where ? `With ${where}: ` : ""}${e instanceof Error ? e.message : String(e)}`); return false; } };
+	// "NaN" alone sends a small model in circles. The name that was missing tells it what to fix.
+	const misses = new Set<string>();
+	const attempt = (where: string, f: () => void) => { misses.clear(); try { f(); return true; } catch (e) { add([`${where ? `With ${where}: ` : ""}${e instanceof Error ? e.message : String(e)}`, ...misses].join(" ")); return false; } };
 	// Where things were drawn, to compare with the view. Function curves may run off the edge.
 	const seen: { x: Vec; y: Vec } = { x: [Infinity, -Infinity], y: [Infinity, -Infinity] }; let outside = "";
 	const follow = (sim: Sim, shapes: Shape[], where: string, slack: number) => {
 		if (sim.spec.three || typeof sim.spec.view === "function" || typeof sim.spec.view?.x === "function" || typeof sim.spec.view?.y === "function") return; const b = sim.bounds();
 		for (const q of shapes) { if (q.kind === "text" || (q.kind === "path" && (q.free || q.arrow))) continue; for (const p of q.kind === "path" ? q.pts : [q.at]) { const r = q.kind === "disc" && !q.px ? q.r : 0; for (const [k, i] of [["x", 0], ["y", 1]] as const) { const lo = p[i]! - r, hi = p[i]! + r, m = (b[k][1]! - b[k][0]!) * slack; seen[k] = [Math.min(seen[k][0]!, lo), Math.max(seen[k][1]!, hi)]; if (!outside && (lo < b[k][0]! - m || hi > b[k][1]! + m)) outside = `a ${q.kind === "disc" ? "circle" : "line"} at [${p.map(round).join(", ")}]${where}`; } } }
 	};
-	const make = () => { beat(); return new Sim(raw); };
+	const make = () => { beat(); return new Sim(raw, misses); };
 	/** Advance to a time. False when the time budget ran out first. */
 	const run = (sim: Sim, seconds: number, limit = 1500) => { const start = now(); const end = sim.t + seconds; while (sim.t < end - sim.spec.dt / 2 && !sim.done) { beat(); sim.tick(); if (now() - start > limit) return false; } return true; };
 	const look = (sim: Sim, where = "", slack = 0.12) => {

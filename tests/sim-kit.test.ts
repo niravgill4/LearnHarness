@@ -24,6 +24,13 @@ describe("simulation checks (script sandbox, no browser)", () => {
 		assert.deepEqual(report.problems, []);
 		assert.equal(report.tests.passed, 1);
 	});
+	it("names what was missing instead of only reporting NaN", async () => {
+		const sim = (draw: string) => `sim({ controls: { length: { min: 1, max: 3, value: 1 } }, setup(c) { return { angle: 0.5, w: 0 }; }, rates(c) { return { angle: c.s.w, w: -9.81 / c.p.length * Math.sin(c.s.angle) }; }, draw(c) { ${draw} } });`;
+		assert.match(await problems(sim("c.line([0, 0], [c.s.theta, -1]);")), /c\.s\.theta does not exist\..*State from setup\(c\): angle, w\./);
+		assert.match(await problems(sim("c.line([0, 0], [c.s.length, -1]);")), /c\.s\.length does not exist\. That is a control: use c\.p\.length\./);
+		assert.match(await problems(sim("c.line([0, 0], [c.angle * 2, -1]);")), /c\.angle is a drawing function\. For the value write c\.s\.angle\./);
+		assert.equal(await problems(sim("if (c.s.never) return; c.line([0, 0], [c.length * Math.sin(c.p.angle), c.w - 1]);")), "", "a control or state value read straight from c works, and an unused optional name is no mistake");
+	});
 	it("explains each common mistake in words a model can act on", async () => {
 		const cases: [string, RegExp][] = [
 			["sim({ draw(c) { while (true) {} } })", /never finishes/],
