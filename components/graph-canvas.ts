@@ -72,6 +72,7 @@ import {
 	type GraphRenderSettings,
 	type LayoutNode,
 	type Position,
+	type PracticeMark,
 } from "@/src/core";
 
 export type { GraphRenderSettings };
@@ -300,6 +301,19 @@ const LABEL_LINE_HEIGHT = 1.3;
  *  across a full stop (8x → 12x). */
 export const LABELS_FADE_RATIO = 0.5;
 
+/** Practice rings, in multiples of the node radius. Line style carries the
+ *  result, so the marks read without color: solid = solved, dashed = needed
+ *  hints, dotted = missed. */
+const RING_RADIUS = 1.65;
+const RING_STYLES: Record<PracticeMark, { width: number; dashes: number; on: number; cap: CanvasLineCap }> = {
+	solved: { width: 0.32, dashes: 0, on: 1, cap: "butt" },
+	hints: { width: 0.32, dashes: 8, on: 0.6, cap: "butt" },
+	missed: { width: 0.44, dashes: 14, on: 0.01, cap: "round" },
+};
+/** How far a mark's ring reaches from the node's center. */
+function ringOuterRadius(mark: PracticeMark, nodeR: number): number {
+	return nodeR * (RING_RADIUS + RING_STYLES[mark].width / 2);
+}
 const GLOW_SCALE = 1.7; // halo outer radius = node radius x this (proportional, like blurring a copy of the disc)
 const GLOW_ALPHA = 0.3; // halo opacity at the disc edge, fading outward
 const HOVER_FADE_MS = 180; // hover halo opacity fade length
@@ -564,11 +578,12 @@ function drawNameLines(
 	lines: string[],
 	world: WorldSizes,
 	color: string,
+	clearance = world.nodeR,
 ): void {
 	context.fillStyle = color;
 	context.textAlign = "center";
 	context.textBaseline = "top";
-	const firstTop = y + world.nodeR + world.labelGap;
+	const firstTop = y + clearance + world.labelGap;
 	for (let i = 0; i < lines.length; i++) {
 		context.fillText(lines[i]!, x, firstTop + i * world.labelSize * LABEL_LINE_HEIGHT);
 	}
@@ -653,6 +668,10 @@ export class GraphCanvasRenderer {
 	private geoVersion = 0; // bump = geometry inputs changed
 	private builtVersion = -1; // version the cache was built at
 	private nodesPath: Path2D | null = null;
+	/** Practice results per node id; kept across setData. */
+	private marks: ReadonlyMap<string, PracticeMark> | null = null;
+	private markColors: Record<PracticeMark, string> | null = null;
+	private ringPaths: [PracticeMark, Path2D][] = [];
 	private shaftsPath: Path2D = new Path2D();
 	private headsPath: Path2D = new Path2D();
 	private regionCanvas: HTMLCanvasElement | null = null;
@@ -880,6 +899,22 @@ export class GraphCanvasRenderer {
 		this.visible = visible;
 		this.geoVersion++; // member visibility changes hulls + paths
 		this.markDirty();
+	}
+
+	/** Ring the practiced nodes, or remove every ring with null. Only the
+	 *  cached geometry is rebuilt: unlike setData this leaves the live sim,
+	 *  the camera and a pending position save alone. */
+	setPracticeMarks(marks: ReadonlyMap<string, PracticeMark> | null, colors: Record<PracticeMark, string>): void {
+		this.marks = marks;
+		this.markColors = colors;
+		this.geoVersion++;
+		this.markDirty();
+	}
+
+	/** The distance a node's label and arrows keep from its center. */
+	private clearanceOf(id: string): number {
+		const mark = this.marks?.get(id);
+		return mark && !isImpNodeId(id) ? ringOuterRadius(mark, this.world.nodeR) : this.world.nodeR;
 	}
 
 	/** Frame the whole graph (padding included). Keeps the camera on later
@@ -1262,6 +1297,19 @@ export class GraphCanvasRenderer {
 		}
 		this.nodesPath = nodesPath;
 
+		// Practice rings: one Path2D per result, stroked with its own dash.
+		const rings = new Map<PracticeMark, Path2D>();
+		const ringR = nodeR * RING_RADIUS;
+		for (const n of data.nodes) {
+			const mark = this.marks?.get(n.id);
+			if (!mark || !isVisible(n.id) || isImpNodeId(n.id)) continue;
+			let path = rings.get(mark);
+			if (!path) rings.set(mark, path = new Path2D());
+			path.moveTo(n.x + ringR, n.y);
+			path.arc(n.x, n.y, ringR, 0, Math.PI * 2);
+		}
+		this.ringPaths = [...rings];
+
 		// Edge shafts + arrowheads (rendering arc, owner 2026-09-30): all
 		// arrows are PLAIN single shafts — the old double-shaft glyph is
 		// gone entirely. An argument's geometry: lines INTO an implication
@@ -1280,7 +1328,7 @@ export class GraphCanvasRenderer {
 			if (!a || !b) continue;
 			const intoImp = isImpNodeId(e.to);
 			const outOfImp = isImpNodeId(e.from);
-			const g = arrowGeometry(a, b, outOfImp ? 0 : nodeR, intoImp ? 0 : nodeR, arrowLen);
+			const g = arrowGeometry(a, b, outOfImp ? 0 : this.clearanceOf(e.from), intoImp ? 0 : this.clearanceOf(e.to), arrowLen);
 			if (!g) continue;
 			shafts.moveTo(g.shaftFrom.x, g.shaftFrom.y);
 			if (intoImp) {
@@ -1681,6 +1729,23 @@ export class GraphCanvasRenderer {
 		ctx.fillStyle = data.colors.node;
 		ctx.fill(this.nodesPath);
 
+		// 5. Practice rings. A floor of one screen pixel keeps the line
+		// visible when the whole map is zoomed far out.
+		if (this.markColors && this.ringPaths.length > 0) {
+			ctx.save();
+			const circumference = Math.PI * 2 * nodeR * RING_RADIUS;
+			for (const [mark, path] of this.ringPaths) {
+				const style = RING_STYLES[mark];
+				const period = circumference / style.dashes;
+				ctx.setLineDash(style.dashes ? [period * style.on, period * (1 - style.on)] : []);
+				ctx.lineCap = style.cap;
+				ctx.lineWidth = Math.max(nodeR * style.width, 1 / k);
+				ctx.strokeStyle = this.markColors[mark];
+				ctx.stroke(path);
+			}
+			ctx.restore();
+		}
+
 		// 6. Node labels — one global gate, faded together. World-scaled
 		// with the graph (they grow as you zoom in, Obsidian-style).
 		if (nodeAlpha > 0.01) {
@@ -1690,7 +1755,7 @@ export class GraphCanvasRenderer {
 			for (const [id, lines] of this.labelLines) {
 				const n = this.nodeById.get(id);
 				if (!n) continue;
-				drawNameLines(ctx, n.x, n.y, lines, this.world, data.colors.label);
+				drawNameLines(ctx, n.x, n.y, lines, this.world, data.colors.label, this.clearanceOf(id));
 			}
 			ctx.restore();
 		}
@@ -1715,7 +1780,7 @@ export class GraphCanvasRenderer {
 				ctx.save();
 				ctx.globalAlpha = this.hoverFade;
 				ctx.font = this.worldLabelFont;
-				drawNameLines(ctx, n.x, n.y, this.labelLines.get(n.id) ?? [], this.world, data.colors.hoverText);
+				drawNameLines(ctx, n.x, n.y, this.labelLines.get(n.id) ?? [], this.world, data.colors.hoverText, this.clearanceOf(n.id));
 				ctx.restore();
 			}
 		}

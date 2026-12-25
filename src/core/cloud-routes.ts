@@ -45,6 +45,7 @@ export const CLOUD_ROUTES: Record<string, Partial<Record<Method, CloudRouteAcces
 	"/api/graph/import": { POST: "account" },
 	"/api/graph/nodes/[id]": { DELETE: "unavailable" },
 	"/api/graph/positions": { PUT: "account" },
+	"/api/graph/practice": { GET: "account" },
 	"/api/graph/render-settings": { GET: "unavailable", PUT: "unavailable" },
 	"/api/graph/sources": { GET: "unavailable", POST: "unavailable", DELETE: "unavailable" },
 	"/api/graph/status": { GET: "account" },
