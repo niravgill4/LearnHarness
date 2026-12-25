@@ -70,6 +70,8 @@ export interface HeadlessApi {
 	unavailableReason(): string | null;
 	/** Execute HTML in a browser, capture errors, optionally probe. */
 	runDemo(html: string, opts?: RunDemoOptions): Promise<DemoRunResult>;
+	/** PNGs of a demo as it opens and after it was tried, for verify-by-looking. */
+	screenshotDemo?(html: string): Promise<Buffer[]>;
 	/** Rasterize an SVG to a PNG buffer (for verify-by-looking). */
 	renderSvg(svg: string, opts?: RenderSvgOptions): Promise<Buffer>;
 	/** Render PDF pages to PNGs natively (pdfjs + Skia) for the pdf-reader. */
@@ -453,6 +455,69 @@ export async function runDemoOnPage(page: import("puppeteer-core").Page, html: s
 	};
 }
 
+// ─── Demo pictures ───────────────────────────────────────────────────────────
+
+/** About the width of a demo card in a lesson on a laptop. */
+const PICTURE_WIDTH = 760;
+/** Longer pages are cut here: a taller picture is shrunk until nothing in it can be read. */
+const PICTURE_MAX_HEIGHT = 1600;
+const PICTURE_TIMEOUT_MS = 15_000;
+
+/** Runs in the page: what a learner does before watching. Sliders move off
+ * their starting place, a question before watching gets an answer, and whatever
+ * starts the motion is pressed. */
+const TRY_DEMO = `(async () => {
+	const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+	const usable = (e) => !e.disabled && e.getBoundingClientRect().width > 2 && e.checkVisibility({ visibilityProperty: true });
+	for (const e of [...document.querySelectorAll("input[type=range]")].slice(0, 6)) {
+		const min = Number(e.min || 0), max = Number(e.max || 100);
+		e.value = String(min + (max - min) * 0.75);
+		e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true }));
+	}
+	const buttons = () => [...document.querySelectorAll("button")].filter((e) => usable(e) && !/reset|restart|clear|again/i.test(e.textContent || e.getAttribute("aria-label") || ""));
+	const first = buttons()[0];
+	if (first) { first.click(); await wait(200); }
+	const start = buttons().find((e) => e !== first && /play|start|run|launch|release|drop|fire|go\\b/i.test(e.textContent || e.getAttribute("aria-label") || ""));
+	if (start) start.click();
+})()`;
+
+async function screenshotDemo(html: string): Promise<Buffer[]> {
+	return withBrowserPage(page => screenshotDemoOnPage(page, html));
+}
+
+export async function screenshotDemoOnPage(page: import("puppeteer-core").Page, html: string): Promise<Buffer[]> {
+	const settle = () => new Promise((resolve) => setTimeout(resolve, 1200));
+	/** A page that loops forever must not hold the one browser page. */
+	const inTime = async <T>(work: Promise<T>): Promise<T> => {
+		let timer: NodeJS.Timeout | undefined;
+		const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("taking the picture timed out")), PICTURE_TIMEOUT_MS); });
+		try { return await Promise.race([work, late]); }
+		finally { clearTimeout(timer); }
+	};
+	const capture = async (): Promise<Buffer> => {
+		const tall = await inTime(page.evaluate("Math.ceil(document.documentElement.scrollHeight)")) as number;
+		const clip = { x: 0, y: 0, width: PICTURE_WIDTH, height: Math.min(Math.max(tall, 200), PICTURE_MAX_HEIGHT) };
+		return providerSafePng(Buffer.from(await inTime(page.screenshot({ type: "png", captureBeyondViewport: true, clip }))));
+	};
+	// The viewport has to be set before the page loads: drawings size themselves once.
+	await page.setViewport({ width: PICTURE_WIDTH, height: 800 });
+	try {
+		const cleanup = await loadIsolatedPage(page, html);
+		try {
+			await settle();
+			const opened = await capture();
+			await inTime(page.evaluate(TRY_DEMO));
+			await settle();
+			return [opened, await capture()];
+		} finally {
+			await cleanup();
+		}
+	} finally {
+		// The helper's one page is reused by the next job.
+		await inTime(page.setViewport(null)).catch(() => {});
+	}
+}
+
 // ─── SVG rasterization ───────────────────────────────────────────────────────
 
 function svgViewport(svg: string, opts: RenderSvgOptions): { width: number; height: number } {
@@ -666,6 +731,7 @@ export const realHeadless: HeadlessApi = {
 		return browserServiceBinary() === null && resolveChromeExecutablePath() === null ? NO_CHROME_MESSAGE : null;
 	},
 	runDemo,
+	screenshotDemo,
 	renderSvg,
 	renderPdfPages,
 };

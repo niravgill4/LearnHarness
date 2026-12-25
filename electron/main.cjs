@@ -109,7 +109,9 @@ if (process.argv.includes("--browser-service")) {
 			await app.whenReady();
 			// A hidden window keeps the app lifecycle ordinary on every
 			// platform (no window-all-closed handler is installed here).
-			const win = new BrowserWindow({ show: false });
+			// Offscreen, so that it still paints: a screenshot of a hidden
+			// window never arrives.
+			const win = new BrowserWindow({ show: false, webPreferences: { offscreen: true } });
 			await win.loadURL("about:blank");
 			// Window load is not a DevTools HTTP readiness barrier. Confirm the
 			// endpoint before both production and smoke clients see the handshake.

@@ -44,6 +44,15 @@ script as plain text, with the previous script and its problems in a fresh short
 numbers aside, the script is taken away and another approach is asked for. The last version that passed is
 delivered. A demo that never passed is never shown.
 
+**The look.** The checks can't judge a picture. So a model that accepts images is shown its demo as the learner first
+sees it, and again after the sliders were moved and it was started (`screenshotDemo` in `headless.ts`, 760 px wide). It
+may fix what looks wrong, and it sees a fix once more (`lookAndFix` in `demo-builder.ts`). A fix counts only if it
+passes the same checks, and any failure here leaves the demo that already passed. There is no look without a browser or
+for a model that takes no images. In desktop builds the browser helper paints offscreen, because a hidden window never
+produces a screenshot. In trials with Claude (Sonnet and Haiku) it fixed all three faults planted in a test page
+(swapped axis words, a white dot on white, two labels on top of each other). On the seven real demos it looked at, it
+changed four in small ways and left three alone, and added 11 to 56 seconds. No other provider has been tried.
+
 **Safety.** The frame stays `sandbox="allow-scripts"`. Simulation documents also carry a policy that blocks all network
 access. Only the script is saved with the lesson, so saved simulations pick up later engine improvements. Keep `sim({...})`
 backward compatible: saved scripts depend on it.
