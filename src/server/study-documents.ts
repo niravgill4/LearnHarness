@@ -5,10 +5,11 @@ import { STUDY_PDF_BUCKET, STUDY_PDF_COUNT, STUDY_PDF_ID, STUDY_PDF_LIMIT } from
 import type { LhMessage } from "../core/native-messages.ts";
 import { preparePdf, searchPdf } from "../../lib/isolated-parse.ts";
 import { readBody } from "../agent/tools/safe-fetch.ts";
-import { STORAGE_FULL, withinStorage } from "../../lib/upload-limits.ts";
+import { CLOSED_MAX, STORAGE_FULL, withinStorage } from "../../lib/upload-limits.ts";
 
-export function studyPdfReferences(messages: readonly LhMessage[]) {
-	const documents = new Map<string, string>();
+/** Every uploaded file the learner's own messages name, as [id, filename]. */
+export function studyPdfMarkers(messages: readonly Pick<LhMessage, "role" | "content">[]) {
+	const found: [string, string][] = [];
 	for (const message of messages) {
 		if (message.role !== "user") continue;
 		const blocks = typeof message.content === "string"
@@ -16,11 +17,15 @@ export function studyPdfReferences(messages: readonly LhMessage[]) {
 			: message.content.flatMap(part => part.type === "text" ? [part.text] : []);
 		for (const text of blocks) {
 			for (const match of text.matchAll(/^\[Study PDF ([0-9a-f-]{36}): ([^\r\n\]]{1,255})\]$/gm)) {
-				if (STUDY_PDF_ID.test(match[1]!)) documents.set(match[1]!, match[2]!);
+				if (STUDY_PDF_ID.test(match[1]!)) found.push([match[1]!, match[2]!]);
 			}
 		}
 	}
-	return new Map([...documents].slice(-STUDY_PDF_COUNT));
+	return found;
+}
+
+export function studyPdfReferences(messages: readonly LhMessage[]) {
+	return new Map([...new Map(studyPdfMarkers(messages))].slice(-STUDY_PDF_COUNT));
 }
 
 export function studyDocumentTools(messages: readonly LhMessage[], userId: string | null, vision: boolean): AgentTool<any>[] {
@@ -47,6 +52,7 @@ export function studyDocumentTools(messages: readonly LhMessage[], userId: strin
 			const signal = parentSignal ? AbortSignal.any([deadline, parentSignal]) : deadline;
 			const name = available.get(args.id);
 			if (!name) return { content: [text("Choose a PDF attached to this lesson.")], details: {} };
+			let deleted = false;
 			try {
 				// Allows one file's overshoot: a finished conversion can pass the limit.
 				if (!await withinStorage(admin, userId, -STUDY_PDF_LIMIT)) return { content: [text(STORAGE_FULL)], details: {} };
@@ -56,7 +62,10 @@ export function studyDocumentTools(messages: readonly LhMessage[], userId: strin
 				const bytes = async () => {
 					const response = await fetch(data.signedUrl, { signal, cache: "no-store" });
 					if (!response.ok) throw new Error("This PDF could not be loaded.");
-					return readBody(response, STUDY_PDF_LIMIT);
+					const body = await readBody(response, STUDY_PDF_LIMIT);
+					deleted = body.byteLength <= CLOSED_MAX;
+					if (deleted) throw new Error("This PDF was deleted.");
+					return body;
 				};
 				if (args.query?.trim()) {
 					const result = await searchPdf(bytes, args.query.trim(), signal);
@@ -70,6 +79,7 @@ export function studyDocumentTools(messages: readonly LhMessage[], userId: strin
 				};
 			} catch (error) {
 				signal?.throwIfAborted();
+				if (deleted) return { content: [text(`The learner deleted ${name}. Ask them to attach it again if it is needed.`)], details: {} };
 				return { content: [text("Could not read this PDF or page range. Try a smaller range and make sure the file opens without a password.")], details: {} };
 			}
 		},

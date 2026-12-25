@@ -16,6 +16,7 @@ type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export const CLOUD_ROUTES: Record<string, Partial<Record<Method, CloudRouteAccess>>> = {
 	"/api/account": { DELETE: "account" },
+	"/api/account/files": { GET: "account", DELETE: "account" },
 	"/api/activity": { GET: "account" },
 	"/api/activity/abort": { POST: "account" },
 	"/api/auth/providers": { GET: "shared" },

@@ -17,11 +17,13 @@ const PERMIT_MS = 125 * 60_000;
 const STALLED_MS = 15 * 60_000;
 export const UPLOADS_PENDING = "Earlier uploads are still unfinished. Try again in 15 minutes.";
 // Longer than the 300s a conversion may run.
-const LEASE_MS = 315_000;
-export const STORAGE_FULL = "Your file storage is full, so this file was not accepted.";
+export const LEASE_MS = 315_000;
+export const STORAGE_FULL = "Your file storage is full, so this file was not accepted. You can delete files in Settings, under Profile & account.";
+/** Stored objects no bigger than this only hold a place: no real PDF or deck is so small. */
+export const CLOSED_MAX = 16;
 export const DAILY_REACHED = "You've reached today's file limit. Try again tomorrow.";
 
-async function files(admin: Admin, bucket: string, userId: string) {
+export async function files(admin: Admin, bucket: string, userId: string) {
 	const found = [];
 	for (let offset = 0; ; offset += 1000) {
 		const { data, error } = await admin.storage.from(bucket).list(userId, { limit: 1000, offset });
