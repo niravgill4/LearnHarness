@@ -34,7 +34,7 @@ import {
 	type ReactNode,
 	type RefObject,
 } from "react";
-import { BotIcon, KeyIcon, KeyboardIcon, PaletteIcon, PlugIcon, PuzzleIcon, SettingsIcon, WaypointsIcon, type LucideIcon } from "lucide-react";
+import { BotIcon, CircleUserRoundIcon, KeyIcon, KeyboardIcon, PaletteIcon, PlugIcon, PuzzleIcon, SettingsIcon, WaypointsIcon, type LucideIcon } from "lucide-react";
 import { HostDialog } from "@/components/host-dialog";
 import { useInteractionLayers, type CloseOutcome } from "@/components/interaction-layers";
 import {
@@ -67,7 +67,7 @@ import { AccountSection } from "./account-section";
  *  prose is out; only the keyboard note stays (storage location is a
  *  real question users ask). */
 const SECTIONS = [
-	{ id: "account", label: "Profile & account", icon: SettingsIcon },
+	{ id: "account", label: "Profile & account", icon: CircleUserRoundIcon },
 	{ id: "keys", label: "Providers", icon: KeyIcon },
 	{ id: "agent", label: "Agent", icon: BotIcon },
 	{ id: "appearance", label: "Appearance", icon: PaletteIcon },
@@ -372,7 +372,7 @@ export function SettingsDialogBody({
 		>
 			{/* Header — the app's quiet CMU title language. */}
 			<LandscapeCorner />
-			<header className="flex h-20 shrink-0 items-center gap-3 px-8">
+			<header className="flex h-24 shrink-0 items-center gap-3 pr-6 pl-8">
 				<h2 className="settings-title">Settings</h2>
 				<Hint
 						// Esc closes through the shared interaction owner.
@@ -406,7 +406,7 @@ export function SettingsDialogBody({
 				<nav
 					aria-label="Settings sections"
 					data-testid="settings-nav"
-					className="flex min-h-0 w-54 shrink-0 flex-col gap-1 overflow-y-auto px-5 pt-1 pb-5"
+					className="flex min-h-0 w-54 shrink-0 flex-col gap-1 overflow-y-auto px-4 pt-1 pb-5"
 				>
 					{navSections.map((s, index) => (
 						<div key={s.id} className="shrink-0">

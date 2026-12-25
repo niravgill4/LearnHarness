@@ -3,28 +3,29 @@
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ExternalLinkIcon, PauseIcon, PlayIcon, ShuffleIcon } from "lucide-react";
 import { useReducedMotionPreference } from "@/lib/use-reduced-motion";
-import { AsciiLandscapeRenderer, type AsciiEdge, type AsciiScene } from "@/lib/ascii-landscape-renderer";
 
+/** `focus` is the height, in percent, that stays in view when a wide window
+ *  crops the scene. `bars` marks clips exported with black side bars. */
 export const LANDSCAPES = [
-	{ id: "rainforest-falls-mist", name: "Rainforest falls", color: "#b8d5aa", place: "A little room to grow.", tint: "#2f8a68", inset: 0 },
-	{ id: "lighthouse-storm", name: "Lighthouse in the storm", color: "#b8cddd", place: "A different point of view.", tint: "#3f7f9c", inset: 0.055 },
-	{ id: "cherry-blossom-river", name: "Cherry blossom river", color: "#e3b9cc", place: "Let your curiosity wander.", tint: "#5a8fa3", inset: 0.055 },
-	{ id: "camel-caravan-dusk", name: "Caravan at dusk", color: "#e4c69c", place: "There’s always more to discover.", tint: "#a04a6e", inset: 0 },
-	{ id: "autumn-pagoda-maples", name: "Autumn among the maples", color: "#e3b59c", place: "See where an idea takes you.", tint: "#a4508c", inset: 0 },
-	{ id: "balloon-valley-sunrise", name: "Valley sunrise balloons", color: "#f0c49e", place: "New heights, quiet horizons.", tint: "#4f86a8", inset: 0 },
-	{ id: "elephants-at-waterhole", name: "Elephants at the waterhole", color: "#d8ba8e", place: "Patience runs deep.", tint: "#5f9a7c", inset: 0 },
-	{ id: "floating-islands", name: "Floating islands", color: "#88d4ca", place: "Imagination knows no gravity.", tint: "#4c8fb8", inset: 0.055 },
-	{ id: "sea-cliff-puffins", name: "Sea cliff puffins", color: "#92c5c8", place: "Perched above the open sea.", tint: "#3b8f94", inset: 0 },
+	{ id: "rainforest-falls-mist", name: "Rainforest falls", color: "#b8d5aa", place: "A little room to grow.", tint: "#2f8a68", focus: 48, bars: false },
+	{ id: "lighthouse-storm", name: "Lighthouse in the storm", color: "#b8cddd", place: "A different point of view.", tint: "#3f7f9c", focus: 18, bars: true },
+	{ id: "cherry-blossom-river", name: "Cherry blossom river", color: "#e3b9cc", place: "Let your curiosity wander.", tint: "#5a8fa3", focus: 28, bars: true },
+	{ id: "camel-caravan-dusk", name: "Caravan at dusk", color: "#e4c69c", place: "There’s always more to discover.", tint: "#a04a6e", focus: 62, bars: false },
+	{ id: "autumn-pagoda-maples", name: "Autumn among the maples", color: "#e3b59c", place: "See where an idea takes you.", tint: "#a4508c", focus: 44, bars: false },
+	{ id: "balloon-valley-sunrise", name: "Valley sunrise balloons", color: "#f0c49e", place: "New heights, quiet horizons.", tint: "#4f86a8", focus: 26, bars: false },
+	{ id: "elephants-at-waterhole", name: "Elephants at the waterhole", color: "#d8ba8e", place: "Patience runs deep.", tint: "#5f9a7c", focus: 66, bars: false },
+	{ id: "floating-islands", name: "Floating islands", color: "#88d4ca", place: "Imagination knows no gravity.", tint: "#4c8fb8", focus: 42, bars: true },
+	{ id: "sea-cliff-puffins", name: "Sea cliff puffins", color: "#92c5c8", place: "Perched above the open sea.", tint: "#3b8f94", focus: 84, bars: false },
 ] as const;
-const NO_EDGE = (): AsciiEdge => [0, 0, 0, 0];
 const SCENE_KEY = "cognera:landscape:v1";
 const MOTION_KEY = "cognera:landscape-motion:v1";
-const LandscapeContext = createContext({ scene: 0, paused: false, shuffle: () => {}, toggle: () => {} });
+const LandscapeContext = createContext({ scene: 0, ready: true, paused: false, shuffle: () => {}, toggle: () => {} });
 
 /** Select once per document load, never during a form step or workspace navigation. */
 export function LandscapeProvider({ children }: { children: ReactNode }) {
 	const [scene, setScene] = useState(0);
 	const [paused, setPaused] = useState(false);
+	const [ready, setReady] = useState(false);
 	const initialized = useRef(false);
 	useEffect(() => {
 		if (initialized.current) return;
@@ -33,7 +34,7 @@ export function LandscapeProvider({ children }: { children: ReactNode }) {
 		try { previous = Number(sessionStorage.getItem(SCENE_KEY) ?? -1); setPaused(localStorage.getItem(MOTION_KEY) === "paused"); } catch { /* Private browsing can disable storage. */ }
 		const candidates = LANDSCAPES.map((_, i) => i).filter(i => i !== previous);
 		const next = candidates[Math.floor(Math.random() * candidates.length)] ?? 0;
-		setScene(next);
+		setScene(next); setReady(true);
 		try { sessionStorage.setItem(SCENE_KEY, String(next)); } catch { /* Scene still works without persistence. */ }
 	}, []);
 	function shuffle() {
@@ -50,13 +51,8 @@ export function LandscapeProvider({ children }: { children: ReactNode }) {
 		});
 	}
 	const selected = LANDSCAPES[scene]!;
-	return <LandscapeContext.Provider value={{ scene, paused, shuffle, toggle }}><div className="landscape-world" style={{ "--landscape-accent": selected.color, "--landscape-tint": selected.tint } as CSSProperties}>{children}</div></LandscapeContext.Provider>;
+	return <LandscapeContext.Provider value={{ scene, ready, paused, shuffle, toggle }}><div className="landscape-world" style={{ "--landscape-accent": selected.color, "--landscape-tint": selected.tint } as CSSProperties}>{children}</div></LandscapeContext.Provider>;
 }
-
-const sceneFor = (index: number): AsciiScene => {
-	const { id, tint, inset } = LANDSCAPES[index]!;
-	return { id, tint, inset, clip: `/landscapes/clear/${id}.mp4`, still: `/landscapes/clear/${id}.webp` };
-};
 
 /** A lesson keeps one landscape for life: the same id always picks the same scene. */
 export function landscapeIndexFor(id: string): number {
@@ -65,40 +61,66 @@ export function landscapeIndexFor(id: string): number {
 	return ((hash ^ (hash >>> 15)) >>> 0) % LANDSCAPES.length;
 }
 
-/** Small printed ASCII still of a scene: session thumbnails and the sidebar. */
-export function landscapeThumb(index: number, wide = false): CSSProperties {
-	const file = `/landscapes/ascii/${LANDSCAPES[index]!.id}${wide ? "-wide" : ""}`;
-	return { "--ascii-still": `url(${file}.webp)`, "--ascii-still-dark": `url(${file}-dark.webp)` } as CSSProperties;
+/** The still under every clip, cropped the same way so the two line up. */
+function stillStyle(index: number, small: boolean): CSSProperties {
+	const { id, focus } = LANDSCAPES[index]!;
+	return { "--landscape-still": `url(/landscapes/${small ? "small/" : ""}${id}.webp)`, "--landscape-focus": `${focus}%` } as CSSProperties;
 }
 
-/** The landscape, printed live in characters. Decorative and never focusable;
- *  the printed still shows underneath until the first frame, and stays when the
- *  browser has no WebGL. Reduced motion and data saving draw one still frame. */
-export function AsciiLandscape({ className = "", scene: fixed, cell = 13, edge = NO_EDGE, focus = 0.5 }: {
-	className?: string;
-	/** A set scene instead of the shared, shuffled one. */
-	scene?: number;
-	/** Character height in CSS pixels. */
-	cell?: number;
-	/** How far the art thins out into the page at a given width. Must be a
-	 *  stable function (module scope), since a new one redraws the surface. */
-	edge?: (width: number) => AsciiEdge;
-	focus?: number;
-}) {
-	const shared = useContext(LandscapeContext);
-	const { paused } = shared;
-	const scene = fixed ?? shared.scene;
+/** Whether clips may play at all: not with reduced motion or data saving. */
+function useClipsAllowed(): boolean {
 	const reduced = useReducedMotionPreference();
-	const root = useRef<HTMLDivElement>(null);
-	const renderer = useRef<AsciiLandscapeRenderer | null>(null);
-	const [visible, setVisible] = useState(false);
-	const [hidden, setHidden] = useState(false);
 	const [saveData, setSaveData] = useState(false);
-	const [ready, setReady] = useState(false);
-	const selected = LANDSCAPES[scene]!;
 	useEffect(() => {
 		const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
 		setSaveData(connection?.saveData === true);
+	}, []);
+	return !reduced && !saveData;
+}
+
+/** One muted, looping clip. It fades in over its still on the first frame, so
+ *  the picture is complete before, during and without the download. */
+function Clip({ scene, small, playing }: { scene: number; small: boolean; playing: boolean }) {
+	const video = useRef<HTMLVideoElement>(null);
+	const [shown, setShown] = useState(false);
+	const [failed, setFailed] = useState(false);
+	const source = `/landscapes/${small ? "small/" : ""}${LANDSCAPES[scene]!.id}.mp4`;
+	// Removing a playing element does not stop its download; dropping the source does.
+	useEffect(() => {
+		const element = video.current;
+		if (!element) return;
+		element.setAttribute("src", source);
+		return () => { element.pause(); element.removeAttribute("src"); element.load(); };
+	}, [source]);
+	useEffect(() => {
+		const element = video.current;
+		if (!element || failed) return;
+		if (playing) void element.play()?.catch(() => { /* The still remains when autoplay is blocked. */ });
+		else element.pause();
+	}, [playing, failed, source]);
+	if (failed) return null;
+	return <video ref={video} data-shown={shown || undefined} muted loop playsInline preload="auto" disablePictureInPicture tabIndex={-1} onPlaying={() => setShown(true)} onError={() => setFailed(true)} />;
+}
+
+/** A window onto one of the nine ASCII videos, at full strength. Decorative and
+ *  never focusable. It fills its frame; the frame decides size and corners.
+ *  Offscreen, hidden and paused windows stop decoding, and reduced motion or
+ *  data saving leaves the still. */
+export function AsciiLandscape({ className = "", scene: fixed, small = false }: {
+	className?: string;
+	/** A set scene instead of the shared, shuffled one. */
+	scene?: number;
+	/** Use the light copy, for frames under about 300px wide. */
+	small?: boolean;
+}) {
+	const shared = useContext(LandscapeContext);
+	const scene = fixed ?? shared.scene;
+	const ready = fixed !== undefined || shared.ready;
+	const allowed = useClipsAllowed();
+	const root = useRef<HTMLDivElement>(null);
+	const [visible, setVisible] = useState(false);
+	const [hidden, setHidden] = useState(false);
+	useEffect(() => {
 		const observer = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((entries) => setVisible(entries.at(-1)?.isIntersecting ?? false), { threshold: .01 });
 		if (!observer) setVisible(true);
 		else if (root.current) observer.observe(root.current);
@@ -106,54 +128,39 @@ export function AsciiLandscape({ className = "", scene: fixed, cell = 13, edge =
 		visibility(); document.addEventListener("visibilitychange", visibility);
 		return () => { observer?.disconnect(); document.removeEventListener("visibilitychange", visibility); };
 	}, []);
-	useEffect(() => {
-		const host = root.current;
-		if (!host || typeof ResizeObserver === "undefined") return;
-		const canvas = document.createElement("canvas");
-		host.append(canvas);
-		const instance = AsciiLandscapeRenderer.create(canvas, { cell, edge, focus }, () => setReady(true));
-		renderer.current = instance;
-		const surface = host.parentElement;
-		const move = (event: PointerEvent) => {
-			if (event.pointerType !== "mouse") return;
-			const box = host.getBoundingClientRect();
-			const at: [number, number] = [(event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height];
-			instance?.point(at[0] >= 0 && at[0] <= 1 && at[1] >= 0 && at[1] <= 1 ? at : null);
-		};
-		const leave = () => instance?.point(null);
-		if (instance && !reduced) {
-			surface?.addEventListener("pointermove", move, { passive: true });
-			surface?.addEventListener("pointerleave", leave);
-		}
-		return () => {
-			surface?.removeEventListener("pointermove", move);
-			surface?.removeEventListener("pointerleave", leave);
-			instance?.dispose();
-			canvas.getContext("webgl")?.getExtension("WEBGL_lose_context")?.loseContext();
-			canvas.remove();
-			renderer.current = null;
-			setReady(false);
-		};
-	}, [cell, edge, focus, reduced]);
-	const moving = !reduced && !saveData;
-	useEffect(() => {
-		if (visible) renderer.current?.show(sceneFor(scene), moving, !reduced);
-	}, [scene, moving, reduced, visible, cell, edge, focus]);
-	useEffect(() => {
-		renderer.current?.setRunning(moving && !paused, visible && !hidden);
-	}, [moving, paused, visible, hidden, cell, edge, focus]);
-	return <div ref={root} className={`ascii-landscape ${className}`} data-landscape={selected.id} data-drawn={ready || undefined} aria-hidden="true" style={landscapeThumb(LANDSCAPES.indexOf(selected), true)} />;
+	// A clip that has started stays mounted offscreen, so coming back is instant.
+	const [started, setStarted] = useState(false);
+	useEffect(() => { if (visible && !shared.paused) setStarted(true); }, [visible, shared.paused]);
+	const { id, bars } = LANDSCAPES[scene]!;
+	return <div ref={root} className={`ascii-landscape ${className}`} data-landscape={id} data-bars={(bars && !small) || undefined} aria-hidden="true" style={ready ? stillStyle(scene, small) : undefined}>
+		{ready && allowed && started && <Clip key={`${id}${small}`} scene={scene} small={small} playing={visible && !hidden && !shared.paused} />}
+	</div>;
 }
 
-/** One small ASCII still, such as beside a session in a list. */
+/** A session's scene in a list: a still that plays while its row is hovered
+ *  or focused, so a long list never decodes more than one clip. */
 export function AsciiThumb({ scene, className = "" }: { scene: number; className?: string }) {
-	return <span className={`ascii-thumb ${className}`} aria-hidden="true" style={landscapeThumb(scene)} />;
+	const { paused } = useContext(LandscapeContext);
+	const allowed = useClipsAllowed();
+	const root = useRef<HTMLSpanElement>(null);
+	const [on, setOn] = useState(false);
+	useEffect(() => {
+		const row = root.current?.closest("a,button");
+		if (!row) return;
+		const play = () => setOn(true), stop = () => setOn(false);
+		row.addEventListener("pointerenter", play); row.addEventListener("pointerleave", stop);
+		row.addEventListener("focus", play); row.addEventListener("blur", stop);
+		return () => {
+			row.removeEventListener("pointerenter", play); row.removeEventListener("pointerleave", stop);
+			row.removeEventListener("focus", play); row.removeEventListener("blur", stop);
+		};
+	}, []);
+	return <span ref={root} className={`ascii-thumb ${className}`} aria-hidden="true" style={stillStyle(scene, true)}>{on && allowed && !paused && <Clip scene={scene} small playing />}</span>;
 }
 
-/** A still strip for the corner of a dialog; the shared scene unless one is set. */
+/** A small window at the edge of a dialog; the shared scene unless one is set. */
 export function LandscapeCorner({ scene }: { scene?: number }) {
-	const shared = useContext(LandscapeContext);
-	return <div className="landscape-corner" style={landscapeThumb(scene ?? shared.scene, true)} aria-hidden="true" />;
+	return <div className="landscape-corner" aria-hidden="true"><AsciiLandscape scene={scene} small /></div>;
 }
 
 export function LandscapeControls({ compact = false }: { compact?: boolean }) {
@@ -170,8 +177,7 @@ export function LandscapeControls({ compact = false }: { compact?: boolean }) {
 	</div>;
 }
 
+/** The sidebar's window: always the shared scene, with the same two controls. */
 export function LandscapeMiniature() {
-	const { scene, shuffle } = useContext(LandscapeContext);
-	const selected = LANDSCAPES[scene]!;
-	return <button type="button" className="landscape-miniature" onClick={shuffle} title="Change landscape" aria-label={`Change landscape. Current scene: ${selected.name}`} style={landscapeThumb(scene, true)}><span>{selected.name}</span><ShuffleIcon aria-hidden="true" /></button>;
+	return <div className="landscape-miniature"><AsciiLandscape small /><LandscapeControls compact /></div>;
 }
