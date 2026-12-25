@@ -9,7 +9,7 @@ import { buildDemoSrcDoc, simDocument } from "../../core/demo-document.ts";
 import type { SimReport } from "../../sim-kit/check.ts";
 import { getHeadless, type DemoRunResult, type HeadlessApi } from "./headless.ts";
 import { healToolRecord } from "../tools/heal.ts";
-import { checkSimCode } from "./sim-check.ts";
+import { proveSim } from "../../../lib/isolated-parse.ts";
 import { cleanHtml, cleanSimCode, draftFromText, shareConstants, type Draft } from "./demo-draft.ts";
 import { SIM_GUIDE } from "./sim-guide.ts";
 
@@ -18,7 +18,8 @@ import { SIM_GUIDE } from "./sim-guide.ts";
  * proves that it works before it reaches the lesson.
  *
  * Any model has to be able to do this, so there are two ways to build and two
- * ways to talk:
+ * ways to talk. Which way of building comes first depends on the model, see
+ * writesGoodPages.
  *
  *   - A SIMULATION is a short script for the engine in src/sim-kit. The engine
  *     owns the page, so the model writes only the subject. It is proved in a
@@ -61,15 +62,30 @@ export interface DemoBuilderOptions {
 const ROLE = `You build one interactive demo for a lesson. You get a brief and nothing else about the lesson.
 The learner operates the demo alone, so every control named in the brief must exist and do its job.`;
 
-const PAGE_RULES = `FREE PAGES (write_demo), only when the engine cannot show it, such as text puzzles, maps or custom layouts:
+const PAGE_RULES = `FREE PAGES (write_demo):
 - One complete HTML document, vanilla JS, light background, 44px touch targets, labels on every control,
   current values beside sliders. It must fit a phone 390px wide. Use requestAnimationFrame, give animations
   pause and reset, and respect prefers-reduced-motion.
+- Keep words off the drawing: sentences and numbers go beside it as text, and labels in it are one to four words
+  that touch neither the shapes nor each other.
 - It runs in a sandboxed frame. Avoid CDN imports: if one fails to load, the demo fails.
 - Show results in <output> elements. After a change you may call
   window.cognera?.reportObservation({ parameters: { "Speed": speed }, result: "Range: " + range + " m" }).
   Never send messages yourself: sharing with the tutor is the learner's choice.
-- run_demo takes an optional probe, a JS expression that changes a control and is true only if the result is right.`;
+- Pass a probe: a JS expression that changes a control and is true only if the result is a value you worked out from
+  the brief. A page without errors can still teach the wrong thing.`;
+
+const PAGE_FIRST = `HOW TO WORK
+1. Call write_demo with the whole page and a probe. It is opened in a browser at once and every control is operated.
+2. If it reports problems, fix them with edit_demo (small changes) or write_demo (the whole page again).
+3. When it says PASSED, you are done. Finish with one or two sentences for the teacher: what it shows and
+   what to try. Never paste the code in your reply.`;
+
+const PAGE_LAST = `Use write_demo only when the engine cannot show it, such as a text puzzle, a map or a sorting task. A brief that asks
+for HTML, a canvas or a certain style is not a reason: the engine already gives the learner a page.`;
+
+const SIM_FORMAT = `The brief may ask for a file format, libraries, fonts, colors or a page layout. Ignore those parts: the engine decides them.
+Build what the learner sees, changes and finds out.`;
 
 const TOOL_RULES = `HOW TO WORK
 1. Call write_sim with the script. It is checked at once: every control is moved to its limits, the run is
@@ -87,7 +103,7 @@ interface BuilderState {
 	problems: string | null;
 	/** The newest version that passed every check. */
 	passed: { html: string; report?: SimReport } | null;
-	/** Consecutive checks that failed for the same reason. */
+	/** How many times in a row the last mistake came back. */
 	repeats: number;
 	behaviorProbe?: string;
 	/** Free pages need a browser. Null when there is one. */
@@ -101,12 +117,30 @@ const PROBE_NEEDED = "Behavioral probe did not return true. Fix the simulation o
 const isAbort = (error: unknown) => error instanceof Error && error.name === "AbortError";
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
+/**
+ * Models that write a whole page better than the engine draws one. In trials
+ * (docs/simulations.md) current Claude models delivered working, good-looking
+ * pages every time, while small open models delivered broken ones. The large
+ * models of the other two big providers were not tried; they built free pages
+ * before the engine existed, so they keep doing that. Every other model starts
+ * with the engine, and so does every model where no browser can test a page.
+ */
+export function writesGoodPages(model: { id: string; provider?: string } | undefined): boolean {
+	const id = model?.id.toLowerCase() ?? "";
+	if (model?.provider === "claude-code") return true;
+	if (/[-/](?:mini|nano|lite|small|oss)\b|\d+b\b/.test(id)) return false;
+	return /(?:^|\/)(?:claude-(?!3|2|instant)|gpt-[5-9]|gemini-(?:2\.5|[3-9]))/.test(id);
+}
+
+/** Two reports are the same mistake when only their numbers differ. */
+const gist = (problems: string) => problems.split("\n")[0]!.replace(/\(line \d+:[\s\S]*$/, "").replace(/-?\d[\d.,e-]*/g, "#");
+
 /** Check the current draft and remember the outcome. Returns what the model should read. */
-async function prove(state: BuilderState, headless: HeadlessApi, title: string, strict: boolean, probe?: string, onActivity?: (line: string) => void): Promise<string> {
+async function prove(state: BuilderState, headless: HeadlessApi, title: string, strict: boolean, probe?: string, onActivity?: (line: string) => void, signal?: AbortSignal): Promise<string> {
 	const draft = state.draft!;
 	state.attempts++;
 	const settle = (problems: string | null, reply: string): string => {
-		state.repeats = problems !== null && problems === state.problems ? state.repeats + 1 : 0;
+		state.repeats = problems !== null && state.problems !== null && gist(problems) === gist(state.problems) ? state.repeats + 1 : 0;
 		state.problems = problems;
 		onActivity?.(problems === null ? "checked: works" : `checked: fixing ${problems.split("\n")[0]!.slice(0, 90)}`);
 		return reply;
@@ -114,12 +148,12 @@ async function prove(state: BuilderState, headless: HeadlessApi, title: string, 
 	if (draft.kind === "sim") {
 		// Every simulation needs a worked value: a script that only runs may still teach the wrong thing.
 		let code = draft.code;
-		let report = await checkSimCode(code, { requireTest: true });
+		let report = await proveSim(code, signal);
 		for (let i = 0; i < 3 && !report.ok; i++) {
 			const next = shareConstants(code, report.problems);
 			if (!next) break;
 			code = next; state.draft = { kind: "sim", code };
-			report = await checkSimCode(code, { requireTest: true });
+			report = await proveSim(code, signal);
 		}
 		if (!report.ok) { state.refused = true; const list = report.problems.map((p) => `- ${p}`).join("\n"); return settle(report.problems.join("\n"), `FAILED:\n${list}\nFix these and send it again.`); }
 		const html = simDocument(title, `${report.fit ? `simView(${JSON.stringify(report.fit)});\n` : ""}${code}`);
@@ -137,7 +171,7 @@ async function prove(state: BuilderState, headless: HeadlessApi, title: string, 
 	if ((strict || state.refused) && (!probe || result.probeResult !== true)) result = { ...result, ok: false, pageErrors: [...result.pageErrors, probe ? PROBE_NEEDED : "This simulation requires a behavioral probe: call run_demo with a probe that changes a control and is true only when the expected result is right."] };
 	if (probe) state.behaviorProbe = probe;
 	if (result.ok) state.passed = { html: draft.html };
-	return settle(result.ok ? null : [...result.pageErrors, ...result.consoleErrors, ...result.failedRequests].join("\n") || "failed", formatRunResult(result));
+	return settle(result.ok ? null : [...result.consoleErrors, ...result.failedRequests, ...result.pageErrors].join("\n") || "failed", formatRunResult(result));
 }
 
 const simInput = Type.Object({ code: Type.String({ description: "The complete script: one sim({...}) call. Plain JavaScript, no HTML." }) });
@@ -159,9 +193,10 @@ export function createDemoBuilderTools(
 	title: string,
 	onActivity?: (line: string) => void,
 	requireBehaviorProbe = false,
+	signal?: AbortSignal,
 ): Record<string, AgentTool<any>> {
 	const check = async (probe?: string): Promise<string> => {
-		try { return await prove(state, headless, title, requireBehaviorProbe, probe, onActivity); }
+		try { return await prove(state, headless, title, requireBehaviorProbe, probe, onActivity, signal); }
 		catch (err) { onActivity?.("run_demo: browser error"); return `CHECK ERROR (retrying may help): ${messageOf(err)}`; }
 	};
 	const tools: Record<string, AgentTool<any>> = {
@@ -194,7 +229,7 @@ export function createDemoBuilderTools(
 	if (!state.noBrowser) {
 		tools.write_demo = {
 			name: "write_demo", label: "write_demo",
-			description: "Write a complete HTML page and check it in a browser. Only for what write_sim cannot show.",
+			description: "Write a complete HTML page and check it in a browser. Replaces any earlier version.",
 			parameters: writeDemoInput,
 			execute: serverExecute("write_demo", writeDemoInput, async ({ html, probe }) => {
 				if (!html?.trim()) return "ERROR: empty document — write the full HTML.";
@@ -270,7 +305,9 @@ export async function runDemoBuilder(input: DemoBuilderInput, opts: DemoBuilderO
 	const title = input.title.trim() || "Interactive demo";
 	const brief = input.brief.trim() || title;
 	const strict = opts.requireBehaviorProbe ?? false;
-	const state: BuilderState = { draft: null, problems: null, passed: null, repeats: 0, noBrowser: headless.unavailableReason(), attempts: 0, refused: false };
+	const noBrowser = headless.unavailableReason(); const pageFirst = !noBrowser && writesGoodPages(opts.engine?.model);
+	// A model that is not known to write good pages has to show that its page is right.
+	const state: BuilderState = { draft: null, problems: null, passed: null, repeats: 0, noBrowser, attempts: 0, refused: !pageFirst };
 	const fail = (reason: string): DemoResult => ({ title, html: "", tested: true, notes: `FAILED: ${reason}` });
 
 	const task = [
@@ -285,14 +322,14 @@ export async function runDemoBuilder(input: DemoBuilderInput, opts: DemoBuilderO
 	let trouble = "";
 	// ── 1. with tools ───────────────────────────────────────────────────────
 	try {
-		const result = await runSubagent(Object.values(createDemoBuilderTools(state, headless, title, opts.onActivity, strict)), {
+		const result = await runSubagent(Object.values(createDemoBuilderTools(state, headless, title, opts.onActivity, strict, opts.abortSignal)), {
 			...common,
-			systemPrompt: [ROLE, TOOL_RULES, SIM_GUIDE, ...(state.noBrowser ? [] : [PAGE_RULES])].join("\n\n"),
+			systemPrompt: (pageFirst ? [ROLE, PAGE_FIRST, PAGE_RULES] : [ROLE, TOOL_RULES, SIM_FORMAT, SIM_GUIDE, ...(noBrowser ? [] : [PAGE_RULES, PAGE_LAST])]).join("\n\n"),
 			prompt: task,
 			maxTurns: opts.maxSteps ?? 16,
 			onToolStart: (toolName) => opts.onActivity?.(toolName),
 			// A passing simulation needs no further turn, and a model that repeats one mistake won't stop by itself.
-			shouldStop: (_message: AssistantMessage) => (state.passed !== null && state.problems === null && state.draft?.kind === "sim") || state.repeats >= 3,
+			shouldStop: (_message: AssistantMessage) => (state.passed !== null && state.problems === null && state.draft?.kind === "sim") || state.repeats >= 2,
 		});
 		words = result.text;
 	} catch (err) {
@@ -307,17 +344,17 @@ export async function runDemoBuilder(input: DemoBuilderInput, opts: DemoBuilderO
 		const draft = draftFromText(text, !state.noBrowser && !strict && !state.refused);
 		if (!draft) return false;
 		state.draft = draft;
-		try { await prove(state, headless, title, strict, undefined, opts.onActivity); } catch (err) { state.problems = messageOf(err); }
+		try { await prove(state, headless, title, strict, undefined, opts.onActivity, opts.abortSignal); } catch (err) { state.problems = messageOf(err); }
 		return true;
 	};
 	if (words && !state.draft) await inspect(words);
 	const rounds = opts.maxTextRounds ?? 5;
-	const seen = new Set<string>();
+	const seen = new Set<string>(); let restarted = 0;
 	for (let round = 0; round < rounds && !state.passed; round++) {
 		// Every attempt starts a fresh, short conversation: small context windows fill up quickly.
 		const previous = state.draft?.kind === "sim" ? state.draft.code : null;
-		// A model that sends the same script back is stuck on it. Take the script away and ask for another approach.
-		const stuck = previous !== null && seen.has(previous);
+		// A model that makes the same mistake again is stuck on it. Take the script away and ask for another approach.
+		const stuck = previous !== null && (seen.has(previous) || state.repeats > restarted); restarted = stuck ? state.repeats : Math.min(restarted, state.repeats);
 		if (previous !== null) seen.add(previous);
 		const prompt = stuck && state.problems
 			? `${task}\n\nAn earlier script failed with this problem:\n${state.problems}\n\nDo not repeat that script. Start again in a simpler way: compute values with const inside draw and the readouts, straight from c.p and c.t, and use setup and rates only if something moves by a law.`
@@ -326,7 +363,7 @@ export async function runDemoBuilder(input: DemoBuilderInput, opts: DemoBuilderO
 			: `${task}\n\nWrite the script now.`;
 		opts.onActivity?.(previous ? "fixing the simulation" : "writing the simulation");
 		try {
-			const result = await runSubagent([], { ...common, systemPrompt: [ROLE, TEXT_RULES, SIM_GUIDE].join("\n\n"), prompt, maxTurns: 1 });
+			const result = await runSubagent([], { ...common, systemPrompt: [ROLE, TEXT_RULES, SIM_FORMAT, SIM_GUIDE].join("\n\n"), prompt, maxTurns: 1 });
 			trouble = "";
 			if (await inspect(result.text)) words = result.text;
 			else if (!state.draft) trouble = `the model answered without a demo${result.text ? ` (${result.text.slice(0, 200)})` : ""}`;

@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { describe, it } from "node:test";
 import { createFauxCore, fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "@earendil-works/pi-ai";
 import type { PiEngine } from "../src/agent/models.ts";
-import { runDemoBuilder } from "../src/agent/subagents/demo-builder.ts";
+import { runDemoBuilder, writesGoodPages } from "../src/agent/subagents/demo-builder.ts";
 import { cleanSimCode, draftFromText, shareConstants } from "../src/agent/subagents/demo-draft.ts";
 import type { HeadlessApi } from "../src/agent/subagents/headless.ts";
 import { checkSimCode } from "../src/agent/subagents/sim-check.ts";
@@ -97,17 +97,49 @@ describe("simulation checks (script sandbox, no browser)", () => {
 		assert.equal(shareConstants("sim({ step(c) { let angle = c.p.start; angle += 1; }, rates: (c) => ({ w: -angle }) })", missing), null);
 		assert.equal(shareConstants("sim({ setup(c) { const angle = c.random(); }, rates: (c) => ({ w: -angle }) })", missing), null);
 	});
-	it("widens a view that cuts the drawing off, and refuses one that is far off", async () => {
+	it("accepts a view that the camera can step back from, and refuses one that is far off", async () => {
 		const swing = (x: string) => `sim({ view: { x: ${x}, y: [-1, 1] }, draw(c) { c.dot([2 * Math.sin(c.t), 0]) } })`;
-		const report = await checkSimCode(swing("[-1, 1]"));
-		assert.equal(report.ok, true);
-		assert.ok(report.fit!.x[0]! < -1.9 && report.fit!.x[1]! > 1.9);
-		assert.deepEqual(report.fit!.y, [-1, 1]);
+		assert.equal(await problems(swing("[-1, 1]")), "");
 		assert.match(await problems(swing("[-0.05, 0.05]")), /leaves the picture/);
 		// A function's line may run off the edge. The sandbox once widened the view to follow it.
 		const sloping = await checkSimCode("sim({ view: { x: [0, 80], y: [0, 160] }, draw(c) { c.curve((x) => 60 - x); c.curve((x) => 40 - x, { under: true }); } })");
 		assert.deepEqual(sloping.problems, []);
 		assert.equal(sloping.fit, undefined);
+	});
+	it("refuses a drawing that can't be read", async () => {
+		const draw = (body: string, rest = "") => `sim({ view: { x: [0, 10], y: [0, 10] }, draw(c) { ${body} }${rest} })`;
+		const cases: [string, RegExp][] = [
+			[draw('for (let i = 0; i < 16; i++) c.dot([i % 4 * 3, Math.floor(i / 4) * 3], { label: "p" + i })'), /There are 16 labels in the picture/],
+			[draw('for (let i = 0; i < 6; i++) c.note("Sentence number " + i + " is here.")\nc.dot([5, 5])'), /There are 6 sentences under the picture/],
+			[draw('c.dot([5, 5], { label: "the ambulance that is driving to the hospital" })'), /is too long.*c\.note/],
+			[draw("c.ball([1, 1], 1); c.ball([9, 9], 1); c.rect([5, 5], 0.1, 0.05)"), /only \d pixels wide.*too small to recognize/],
+			[draw('for (let i = 0; i < 12; i++) c.text([5, 5], "a longer name " + i, { size: 20 })\nfor (let y = 0; y < 10; y += 0.2) c.line([0, y], [10, y])'), /Hard to read/],
+		];
+		for (const [code, message] of cases) assert.match(await problems(code), message, code);
+	});
+	it("shows a small drawing large, and leaves waves and roads out of it", async () => {
+		assert.deepEqual((await checkSimCode("sim({ view: { x: [-100, 100], y: [-100, 100] }, draw(c) { c.ball([0, 0], 8); c.ball([20, 5 * Math.sin(c.t)], 8) } })")).fit!.x.map(Math.round), [-13, 33]);
+		const wave = await checkSimCode("sim({ view: { x: [-10, 10], y: [-6, 6] }, draw(c) { c.line([-80, 0], [80, 0]); c.circle([0, 0], 1 + 30 * c.t); c.dot([0, 0]) } })");
+		assert.deepEqual([wave.problems, wave.fit], [[], undefined]);
+	});
+	it("accepts a control that belongs to one of several views", async () => {
+		const code = (when: string) => `sim({ view: { x: [0, 2], y: [0, 2] }, controls: { scene: { options: ["A", "B"] }, eye: { min: 0, max: 2${when} }, idle: { min: 0, max: 1 } }, draw(c) { c.dot([1, 1]); if (c.p.scene === "B") c.dot([c.p.eye, 2]); } })`;
+		for (const when of ["", ', when: (c) => c.p.scene === "B"']) assert.match(await problems(code(when)), /^The control "Idle" changes nothing[^\n]*$/);
+	});
+	it("names the line that took the arcsine of too much", async () => {
+		const text = await problems("sim({ view: { x: [-2, 2], y: [-2, 2] }, controls: { n: { min: 1, max: 1.5 } }, draw(c) {\n const out = Math.asin(c.p.n * 0.9);\n c.line([0, 0], [Math.sin(out), Math.cos(out)]) } })");
+		assert.match(text, /Math\.asin got 1\.\d+, outside -1 to 1.*line 2: const out/);
+		assert.equal(Math.asin(2), NaN, "Math is put back");
+	});
+	it("says which rate is always 0 when the drawing runs away", async () => {
+		assert.match(await problems("sim({ view: { x: [-2, 2], y: [-2, 2] }, setup: () => ({ angle: 1, w: 9 }), rates: (c) => ({ angle: c.s.w, w: 0 }), draw(c) { c.dot([c.s.angle, 0]) } })"), /leaves the picture.*rates\(c\) gives 0 for w the whole time/);
+	});
+	it("checks the other pictures, the question and the sound too", async () => {
+		const with_ = (rest: string) => `sim({ view: { x: [0, 1], y: [0, 1] }, draw(c) { c.dot([0.5, 0.5]) }, ${rest} })`;
+		assert.equal(await problems(with_('pictures: [{ title: "Side", view: { x: [0, 1], y: [0, 1] }, draw(c) { c.dot([0.5, 0.5]) } }], ask: { question: "Q?", options: ["A", "B"], answer: "b" }, sound: (c) => 440')), "");
+		assert.match(await problems(with_('pictures: [{ title: "Side", view: { x: [0, 1], y: [0, 1] }, draw(c) { c.dot([0.5, NaN]) } }]')), /draw.*NaN/);
+		assert.match(await problems(with_('ask: { question: "Q?", options: ["A", "B"], answer: "C" }')), /answer must be one of its options/);
+		assert.match(await problems(with_('sound: (c) => "loud"')), /pitch in hertz/);
 	});
 	it("has no way out of the sandbox", async () => {
 		for (const name of ["process", "require", "fetch", "XMLHttpRequest", "globalThis.document"]) assert.match(await problems(`if (typeof ${name} !== "undefined") throw new Error("reachable"); sim({ draw(c) { c.dot([1, 1]) } })`), /^$/, name);
@@ -124,11 +156,15 @@ describe("simulation model", () => {
 		const sim = new Sim({
 			parameters: [{ name: "mass", label: "Mass (kg)", min: "1", max: "5", default: 2 }, { id: "mode", options: { a: "First", b: "Second" } }],
 			outputs: [{ name: "Double", value: (c: any) => c.params.mass * 2 }],
-			update(c: any) { c.state.x = c.time; }, init: () => ({ x: 0 }), render(c: any) { c.line(0, 0, 1, 1); c.text("hi", 1, 1); c.circle(1, 2, 3, "red"); },
+			update(c: any) { c.state.x = c.time; }, init: () => ({ x: 0 }), render(c: any) { c.line(0, 0, 1, 1); c.text("hi", 1, 1); c.circle(1, 2, 0.1, "red"); },
 		});
 		assert.deepEqual(sim.settings(), { "Mass (kg)": 2, mode: undefined, Mode: "a" }.Mode ? { "Mass (kg)": 2, Mode: "a" } : {});
 		assert.equal(sim.value(sim.spec.readouts[0]!), 4);
 		assert.deepEqual(sim.frame().map((s) => s.kind), ["path", "text", "disc"]);
+	});
+	it("looks ahead without changing the run, even when the script moves its own controls", () => {
+		const sim = new Sim({ view: { x: [0, 1], y: [0, 1] }, controls: { tax: { min: 0, max: 2, value: 0 } }, setup: () => ({ x: 0 }), step(c: any) { c.p.tax = 1; c.s.x += c.dt; }, draw(c: any) { c.dot([c.s.x, 0]); } });
+		assert.ok(sim.ahead(sim.main).x[1]! > 2); assert.deepEqual([sim.p, sim.s, sim.t], [{ tax: 0 }, { x: 0 }, 0]);
 	});
 	it("learns which controls need a fresh start", () => {
 		const sim = new Sim({ controls: { a: { min: 0, max: 9 }, b: { min: 0, max: 9 } }, setup: (c: any) => ({ x: c.p.a }), step(c: any) { c.s.x += c.p.b; }, draw(c: any) { c.dot([c.s.x, 0]); } });
@@ -218,10 +254,20 @@ describe("building with any model", () => {
 		const result = await runDemoBuilder(brief, { headless: none, engine: engine([fauxAssistantMessage("Here:\n```js\n" + GOOD + "\n```")]) });
 		assert.equal(simCode(result.html), GOOD);
 	});
+	it("starts with a whole page only where the model writes good ones and a browser can test them", () => {
+		for (const [id, provider] of [["sonnet", "claude-code"], ["claude-sonnet-5-6", "anthropic"], ["anthropic/claude-opus-5-6", "openrouter"], ["gpt-6-sol", "chatgpt"], ["gemini-3-pro", "google"]]) assert.equal(writesGoodPages({ id: id!, provider }), true, id);
+		for (const id of ["qwen2.5-7b", "gemma3:4b", "claude-3-haiku-20240307", "gpt-5-mini", "openai/gpt-oss-120b", "gemini-3-flash-lite", "my-model"]) assert.equal(writesGoodPages({ id }), false, id);
+	});
+	it("asks a model it doesn't know for a proof that its page is right", async () => {
+		const page = "<!doctype html><html><body><p>works</p></body></html>"; let probed = 0;
+		const headless: HeadlessApi = { ...none, available: () => true, unavailableReason: () => null, runDemo: async (_html, o) => ({ consoleErrors: [], pageErrors: [], failedRequests: [], ok: true, ...(o?.probe ? { probeResult: ++probed > 0 } : {}) }) };
+		const result = await runDemoBuilder(brief, { headless, maxSteps: 2, maxTextRounds: 0, engine: engine([tool("write_demo", { html: page }, "1"), tool("run_demo", { probe: "true" }, "2")]) });
+		assert.equal(result.html, page); assert.equal(probed, 1);
+	});
 	it("keeps the last version that passed", async () => {
 		const page = "<!doctype html><html><body><p>works</p></body></html>";
-		const headless: HeadlessApi = { ...none, available: () => true, unavailableReason: () => null, runDemo: async (html) => html.includes("broken") ? { consoleErrors: ["x"], pageErrors: [], failedRequests: [], ok: false } : { consoleErrors: [], pageErrors: [], failedRequests: [], ok: true } };
-		const result = await runDemoBuilder(brief, { headless, maxSteps: 2, engine: engine([tool("write_demo", { html: page }, "1"), tool("write_demo", { html: page.replace("works", "broken") }, "2")]) });
+		const headless: HeadlessApi = { ...none, available: () => true, unavailableReason: () => null, runDemo: async (html) => html.includes("broken") ? { consoleErrors: ["x"], pageErrors: [], failedRequests: [], ok: false } : { consoleErrors: [], pageErrors: [], failedRequests: [], probeResult: true, ok: true } };
+		const result = await runDemoBuilder(brief, { headless, maxSteps: 2, engine: engine([tool("write_demo", { html: page, probe: "true" }, "1"), tool("write_demo", { html: page.replace("works", "broken") }, "2")]) });
 		assert.equal(result.html, page);
 	});
 	it("does not retry a refused key", async () => {
@@ -241,8 +287,8 @@ describe("building with any model", () => {
 		assert.match(prompts[2]!, /Do not repeat that script/);
 	});
 	it("a model that repeats one mistake is moved on, and a wrong simulation is never delivered", async () => {
-		const result = await runDemoBuilder(brief, { headless: none, maxTextRounds: 1, engine: engine([...Array.from({ length: 4 }, (_, i) => tool("write_sim", { code: BAD }, String(i))), fauxAssistantMessage("```js\n" + BAD + "\n```")]) });
+		const result = await runDemoBuilder(brief, { headless: none, maxTextRounds: 1, engine: engine([...Array.from({ length: 3 }, (_, i) => tool("write_sim", { code: BAD }, String(i))), fauxAssistantMessage("```js\n" + BAD + "\n```")]) });
 		assert.equal(result.html, "");
-		assert.match(result.notes!, /^FAILED: the demo never passed its checks after 5 attempts/);
+		assert.match(result.notes!, /^FAILED: the demo never passed its checks after 4 attempts/);
 	});
 });

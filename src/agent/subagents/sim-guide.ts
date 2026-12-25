@@ -45,8 +45,10 @@ export const SIM_EXAMPLE_FORMULA = `sim({
     const b = (x) => c.p.amp * Math.sin(2 * x - 2 * c.t + c.p.shift * Math.PI / 180);
     c.curve(a, { color: "blue", width: 1.5 });
     c.curve(b, { color: "orange", width: 1.5 });
-    c.curve((x) => a(x) + b(x), { color: "purple", width: 4 });
+    c.curve((x) => a(x) + b(x), { color: "purple", width: 4, label: "sum" });
+    c.note(c.p.shift === 180 ? "Crest meets trough, so they cancel." : "The thick line adds the two thin ones.");
   },
+  ask: { question: "Can two waves add up to nothing?", options: ["Yes", "No"], answer: "Yes", say: "When a crest always meets a trough of the same height. Try Cancel out." },
   readouts: { "Combined height": (c) => Math.hypot(1 + c.p.amp * Math.cos(c.p.shift * Math.PI / 180), c.p.amp * Math.sin(c.p.shift * Math.PI / 180)) },
   tests: [{ set: { shift: 180, amp: 1 }, expect: { "Combined height": 0 }, within: 0.01 }],
 });`;
@@ -88,6 +90,7 @@ Fields of sim({...}), all optional except draw:
   controls     { name: { label, unit, min, max, value, step } }  a slider
                { name: { label, value: true } }  a switch    { name: { label, options: ["A", "B"] } }  a choice
                { name: { label, press(c) { c.s.x = 0 } } }  a button
+               Add when: (c) => c.p.scene === "Straw" to show a control only while it has something to do.
   presets      { "Name": { control: value } }
   setup(c)     returns the starting state. If it reads a control, changing that control restarts the run.
   rates(c)     returns how fast each state value changes per second: the law, not the solution. The engine
@@ -106,11 +109,17 @@ Fields of sim({...}), all optional except draw:
                Leave both out when everything follows from c.t and the controls.
   until(c)     return true to end the run. duration: seconds, does the same.
   draw(c)      draws one frame with the shapes below
-  readouts     { "Label (unit)": (c) => number }  live values
+  pictures     [{ title, view, draw(c) }]  more pictures, each with its own view. A second way to look at the same
+               thing (a bar that splits, a path straightened out, the view from above) is a picture of its own.
+               Never squeeze two pictures into one view.
+  readouts     { "Label (unit)": (c) => number }  live values, 2 to 5
   graphs       [{ title, yLabel, lines: { "Name": (c) => number } }]  values over time
                [{ title, x: [min, max], xLabel, curves: { "Name": (x, c) => y }, marker: (c) => [x, y] }]
+  ask          { question, options: ["A", "B"], answer: "A", say: "why" }  a question before watching. The run
+               waits for the answer. Use it for "predict first", not buttons or controls.
+  sound        (c) => pitch in hertz, or { hz, volume }  adds a sound switch. Never use AudioContext.
   steps        [{ say: "What to do or notice", set: { control: value } }]  a guided path, 2 to 5 steps
-  drag         [{ label, at: (c) => [x, y], move(c, x, y) { c.p.angle = ... } }]  a handle to pull
+  drag         [{ label, at: (c) => [x, y], move(c, x, y) { c.p.angle = ... } }]  a handle to pull, also with when
   tests        REQUIRED, at least one. [{ set: { control: value }, after: seconds, expect: { "Label": number } }]
                Labels are readout labels without the unit. Take the formula from the brief, not from your code,
                and write the number as arithmetic so that JavaScript works it out: 500 / (18 - 8).
@@ -122,15 +131,27 @@ above sim(): const period = (c) => 2 * Math.PI * Math.sqrt(c.p.length / c.p.grav
 
 Shapes, in view units. The last argument is always a style { color, width, fill, dash, opacity, label }:
   c.line(from, to)  c.arrow(from, to)  c.path(points)  c.polygon(points)  c.rect(corner, width, height)
-  c.circle(center, radius)  c.ball(center, radius)  c.dot(point, { size })  c.text(point, "words")
-  c.spring(from, to)  c.curve((x) => y, { from, to, under: true })  c.angle(center, radius, fromRadians, toRadians)
+  c.circle(center, radius)  c.ball(center, radius)  c.dot(point, { size })  c.spring(from, to)
+  c.curve((x) => y, { from, to, under: true })  c.angle(center, radius, fromRadians, toRadians)
   c.trail("name", point)
+  c.icon(point, "🚑", { size: 36 })  a ready picture of a car, person, ear, sun, house. size is in pixels.
+      Vehicles and animals face left: add flip: true when they go right.
   3D: c.line, c.arrow, c.path, c.ball, c.dot, c.text with [x, y, z], c.box(center, [w, d, h]), c.surface((x, y) => z)
 Colors: blue, orange, teal, yellow, pink, green, purple, red, ink, muted, gray.
 
+Words. A picture full of words can't be read, and is refused:
+  label: "torch"      in a shape's style names that shape in 1 to 4 words. The engine finds a free place beside it.
+                      Always prefer this to c.text.
+  c.text(point, "air")  names an area, 1 to 4 words.
+  c.note("Some light escapes.")  a sentence. It is shown under the picture. One or two at a time.
+  Numbers that change belong in readouts. Don't repeat them in the picture, unless they name an angle or a length.
+  The axes already have numbers and names (view.xLabel, view.yLabel). Don't draw your own.
+
 What makes it teach well: show the thing itself moving, not only a graph. Draw the forces, directions or parts
-that explain it, with labels. Give each control a range where something interesting happens. Pick a view that
-fits the largest values. Keep one color for one thing in the drawing, the graphs and the text.
+that explain it, each with a label. Make the main thing large: at least a tenth of the view. Pick a view that just
+fits the drawing at the starting values; the camera steps back by itself for larger ones. Waves, roads and rays may
+run out of the picture. Give each control a range where something interesting happens. Keep one color for one thing in
+the drawing, the graphs and the text. Use controls for what the learner changes, not for showing or hiding words.
 
 EXAMPLE, something that moves:
 ${SIM_EXAMPLE_MOTION}

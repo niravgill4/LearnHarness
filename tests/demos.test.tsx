@@ -164,9 +164,9 @@ function fakeHeadless(opts: {
 		unavailableReason() {
 			return null;
 		},
-		async runDemo(html: string): Promise<DemoRunResult> {
+		async runDemo(html: string, options?: { probe?: string }): Promise<DemoRunResult> {
 			api.demoRuns.push(html);
-			return opts.brokenWhenIncludes && html.includes(opts.brokenWhenIncludes) ? BROKEN_RUN : CLEAN_RUN;
+			return { ...(opts.brokenWhenIncludes && html.includes(opts.brokenWhenIncludes) ? BROKEN_RUN : CLEAN_RUN), ...(options?.probe ? { probeResult: true } : {}) };
 		},
 		async renderSvg(svg: string): Promise<Buffer> {
 			api.svgRenders.push(svg);
@@ -662,7 +662,9 @@ describe("demo builder (fake model + fake headless)", () => {
 			{ toolCalls: [{ toolCallId: "w1", toolName: "write_demo", input: { html: GOOD_HTML } }] },
 			{ text: "Done." },
 		]);
-		const result = await runDemoBuilder({ title: "T", brief: "b" }, { engine: model, headless });
+		// Only a model that is known to write good pages may leave out the proof.
+		const known = { ...model, model: { ...model.model, provider: "claude-code" } };
+		const result = await runDemoBuilder({ title: "T", brief: "b" }, { engine: known, headless });
 		assert.equal(result.html, GOOD_HTML);
 		assert.equal(result.tested, true, "tested by the final verification gate");
 		assert.equal(headless.demoRuns.length, 1, "the gate ran the demo once itself");
@@ -883,7 +885,7 @@ describe("demo/visual job runners", () => {
 		headlessOverride.current = fakeHeadless();
 		demoModelOverride.current = scriptedModel([
 			{ toolCalls: [{ toolCallId: "w1", toolName: "write_demo", input: { html: GOOD_HTML } }] },
-			{ toolCalls: [{ toolCallId: "r1", toolName: "run_demo", input: {} }] },
+			{ toolCalls: [{ toolCallId: "r1", toolName: "run_demo", input: { probe: "true" } }] },
 			{ text: "Sweep the rate slider." },
 		]);
 		const { steers, runner } = testRunner();
@@ -982,7 +984,7 @@ describe("demo/visual job runners", () => {
 		// runner mid-stream, inside the tool execute.
 		demoModelOverride.current = scriptedModel([
 			{ toolCalls: [{ toolCallId: "w1", toolName: "write_demo", input: { html: GOOD_HTML } }] },
-			{ toolCalls: [{ toolCallId: "r1", toolName: "run_demo", input: {} }] },
+			{ toolCalls: [{ toolCallId: "r1", toolName: "run_demo", input: { probe: "true" } }] },
 			{ text: "Sweep it." },
 		]);
 		headlessOverride.current = fakeHeadless();

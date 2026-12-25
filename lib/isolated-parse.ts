@@ -7,6 +7,7 @@ import { join } from "node:path";
 import type { PdfConversion, pdfExtract, pdfInfo, pdfSearch, preparePdfAttachment, searchStudyPdf } from "../src/agent/subagents/pdf-ops.ts";
 import type { ResizedImage } from "../src/agent/image-processing/types.ts";
 import type { pageMarkdown } from "../src/agent/tools/page-markdown.ts";
+import type { SimReport } from "../src/sim-kit/check.ts";
 import type { readOfficeAttachment } from "./office-text.ts";
 
 const HEAP_MB = 512;
@@ -166,4 +167,16 @@ export async function drawSvg(svg: string, width: number) {
 export function readPage(html: string) {
 	return parse<ReturnType<typeof pageMarkdown>>({ kind: "page" }, Buffer.from(html),
 		{ patient: true, tooComplex: "This page is too complex to read" });
+}
+
+const SIM_TOO_HEAVY = "The simulation needs too much time or memory. Use fewer objects or shorter loops.";
+/** Runs an AI-written simulation script and its worked examples (sim-check.ts).
+ * It is one step of a longer job, so it waits its turn however long the line is. */
+export async function proveSim(code: string, signal?: AbortSignal): Promise<SimReport> {
+	try { return await parse<SimReport>({ kind: "sim" }, Buffer.from(code), { signal, patient: true, deadlineMs: 30_000, tooComplex: SIM_TOO_HEAVY }); }
+	catch (error) {
+		// Something for the author to fix, not a failure of the check.
+		if (!(error instanceof Error) || error.message !== SIM_TOO_HEAVY) throw error;
+		return { ok: false, problems: [SIM_TOO_HEAVY], notes: [], tests: { passed: 0, total: 0 }, controls: [], readouts: [], animated: false };
+	}
 }
