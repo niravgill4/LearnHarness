@@ -379,6 +379,7 @@ export function AgentSection({
 	 *  state grays the row; per-engine marks ride the menu rows. */
 	const [engineKeys, setEngineKeys] = useState<Partial<Record<SearchEngineId, boolean>>>({});
 	const [prompts, setPrompts] = useState<PromptView | null>(null);
+	const [promptsError, setPromptsError] = useState("");
 	const [openSegment, setOpenSegment] = useState<string | null>(null);
 	const [segmentDraft, setSegmentDraft] = useState<Record<string, string>>({});
 	const [segmentStatus, setSegmentStatus] = useState<string | null>(null);
@@ -405,8 +406,8 @@ export function AgentSection({
 	 *  initial mount fetch below owns the loading/null state). */
 	const readPrompts = useCallback(() => {
 		fetch("/api/settings/prompts")
-			.then((r) => r.json())
-			.then((body: PromptView) => setPrompts(body))
+			.then((r) => (r.ok ? r.json() : null))
+			.then((body: PromptView | null) => { if (body) setPrompts(body); })
 			.catch(() => {});
 	}, []);
 
@@ -422,9 +423,12 @@ export function AgentSection({
 
 	useEffect(() => {
 		fetch("/api/settings/prompts")
-			.then((r) => r.json())
-			.then((body: PromptView) => setPrompts(body))
-			.catch(() => setPrompts(null));
+			.then(async (r) => {
+				const body = await r.json();
+				if (r.ok) setPrompts(body as PromptView);
+				else setPromptsError(body.error ?? "Prompts could not be loaded.");
+			})
+			.catch(() => setPromptsError("Prompts could not be loaded."));
 		fetch("/api/keys")
 			.then((r) => r.json())
 			.then((body: { keys: { id: string; present: boolean }[] }) => {
@@ -1041,7 +1045,7 @@ export function AgentSection({
 
 			<SettingsGroup label="System prompts" testid="group-prompts">
 				{prompts === null ? (
-					<p className="text-xs text-muted-foreground/70">Loading prompt segments…</p>
+					<p className="text-xs text-muted-foreground/70">{promptsError || "Loading prompt segments…"}</p>
 				) : (
 					<div className="flex flex-col gap-4">
 						{/* Teacher, Prober, Practice, Shared — shared chunks once,

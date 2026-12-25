@@ -3,6 +3,8 @@ import * as path from "node:path";
 import { PATHS, GRAPH_FORMAT_FILE, RENDER_SETTINGS_FILE } from "../../config.ts";
 import packageJson from "../../package.json";
 import { emit, subscribe } from "../core/events.ts";
+import { cloudMode } from "../core/cloud-mode.ts";
+import { CLOUD_PLUGINS } from "../core/cloud-routes.ts";
 import { createPluginAgentService } from "../agent/plugin-agents.ts";
 import { createPluginWorkerService } from "../agent/plugin-workers.ts";
 import { registerJobAbort, unregisterJobAbort } from "../agent/subagents/aborts.ts";
@@ -52,6 +54,8 @@ function runtime(): Runtime {
 	const installationErrors: Record<string, string> = Object.create(null);
 	const host = createPluginHost({
 		directory: pluginDirectory, core, appVersion: packageJson.version, installationErrors,
+		// Other plugins keep learner data in server files, or run code there.
+		...(cloudMode() ? { fixed: CLOUD_PLUGINS } : {}),
 		// The process-global runtime owns one admission slot across all plugins
 		// and every separately compiled Next route module.
 		convertDocument: createPluginDocumentConverter().convert,

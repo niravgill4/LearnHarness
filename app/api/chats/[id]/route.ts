@@ -1,4 +1,4 @@
-import { compactionInFlight, deleteChatSession, getChat, isTurnRunning, sessionCoverage, sessionCost, stores, turnFailure, type ChatDeleteMode, pluginQuestionAvailabilityOf, reconcilePluginQuestionCompatibility, type QuestionTypeResolver, getPluginQuestionTypeResolver, getPluginHost, pluginProblemAvailabilityOf, type ProblemTypeResolver, userAuthStorage, type UserAuthContext } from "@/src/server";
+import { compactionInFlight, deleteChatSession, getChat, isTurnRunning, sessionCoverage, sessionCost, stores, emitForAccount, turnFailure, type ChatDeleteMode, pluginQuestionAvailabilityOf, reconcilePluginQuestionCompatibility, type QuestionTypeResolver, getPluginQuestionTypeResolver, getPluginHost, pluginProblemAvailabilityOf, type ProblemTypeResolver, userAuthStorage, type UserAuthContext } from "@/src/server";
 import { pendingPluginQuestionOf, activeProblemOf } from "@/src/core";
 import { createClient } from "@/lib/supabase/server";
 import { restoreChatFromCloud } from "@/lib/supabase/sync";
@@ -29,9 +29,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 			// If local chat record is missing, hydrate from Supabase cloud
 			if (!isTurnRunning(id)) {
 				const cloudChat = await restoreChatFromCloud(id, user.id, supabase);
-				if (cloudChat) {
-					restoreChatRecord(cloudChat, true);
-				}
+				// Never fall back to the cached copy: it may not be this account's.
+				if (!cloudChat) return Response.json({ error: "Your session could not be loaded." }, { status: 503 });
+				restoreChatRecord(cloudChat, true);
 			}
 		}
 	}
@@ -95,11 +95,11 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 		return Response.json({ error: "title must be a non-empty string" }, { status: 400 });
 	}
 	const title = body.title.trim();
-	const record = stores.chatStore.renameChat(id, title);
-
 	const supabase = await createClient();
+	const user = supabase ? (await supabase.auth.getUser()).data.user : null;
+	const record = emitForAccount(user?.id, () => stores.chatStore.renameChat(id, title));
+
 	if (supabase) {
-		const { data: { user } } = await supabase.auth.getUser();
 		if (user) {
 			await supabase.from("chats").update({ title, updated_at: new Date().toISOString() }).eq("id", id).eq("user_id", user.id);
 		}
@@ -140,7 +140,9 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
 			{ status: 400 },
 		);
 	}
-	const outcome = await deleteChatSession(id, mode as ChatDeleteMode);
+	const supabase = await createClient();
+	const user = supabase ? (await supabase.auth.getUser()).data.user : null;
+	const outcome = await emitForAccount(user?.id, () => deleteChatSession(id, mode as ChatDeleteMode));
 	if (!outcome.ok) {
 		return Response.json(
 			{
@@ -152,9 +154,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
 		);
 	}
 
-	const supabase = await createClient();
 	if (supabase) {
-		const { data: { user } } = await supabase.auth.getUser();
 		if (user) {
 			await supabase.from("chats").delete().eq("id", id).eq("user_id", user.id);
 		}

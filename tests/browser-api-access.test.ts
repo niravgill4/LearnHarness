@@ -47,6 +47,20 @@ describe("browser-only Host check", () => {
 		}
 	});
 
+	it("rejects public tunnel names until they are listed", () => {
+		for (const host of ["demo.trycloudflare.com", "demo.loca.lt", "demo.ngrok-free.app", "demo.ngrok.io"]) {
+			assert.equal(browserHostAllowed(host, {}), false, host);
+			assert.equal(browserHostAllowed(host, { LH_ALLOWED_HOSTS: host }), true, host);
+		}
+	});
+
+	it("gives the dev server the listed names without any wildcard", async () => {
+		await withEnv({ ...browserEnv, LH_ALLOWED_HOSTS: "*, *.ngrok.io, **.example.com, Mymac.local" }, async () => {
+			const { default: config } = await import("../next.config");
+			assert.deepEqual(config.allowedDevOrigins, ["mymac.local"]);
+		});
+	});
+
 	it("LH_ALLOWED_HOSTS adds exact names, case-insensitive, port ignored, no wildcards", () => {
 		const env = { LH_ALLOWED_HOSTS: " mymac.local, Proxy.Example.com ," };
 		assert.equal(browserHostAllowed("mymac.local:3000", env), true);
@@ -74,6 +88,24 @@ describe("browser-only cross-site check", () => {
 	it("refuses every request with a disallowed Host, reads included", () => {
 		const refusal = browserAPIRefusal(request("http://rebind.attacker.example:3000/api/settings"), {});
 		assert.match(refusal ?? "", /LH_ALLOWED_HOSTS/);
+	});
+
+	it("ignores forwarded headers, which page script can set", () => {
+		const page = "http://rebind.attacker.example:3000";
+		for (const forwarded of [
+			{ "x-forwarded-host": "localhost:3000" },
+			{ "x-forwarded-host": "localhost/../../..", "x-forwarded-proto": `${page}/x` },
+		] as Record<string, string>[]) for (const method of ["GET", "POST"]) {
+			const headers = { host: "rebind.attacker.example:3000", origin: page, "sec-fetch-site": "same-origin", ...forwarded };
+			assert.match(browserAPIRefusal(request(api, { method, headers }), {}) ?? "", /LH_ALLOWED_HOSTS/, `${method} ${JSON.stringify(forwarded)}`);
+		}
+		const evil = { origin: "https://evil.example", "x-forwarded-host": "evil.example", "x-forwarded-proto": "https" };
+		assert.match(browserAPIRefusal(request(api, { method: "POST", headers: evil }), {}) ?? "", /Cross-site/);
+	});
+
+	it("allows same-origin writes through a listed HTTPS tunnel", () => {
+		const headers = { host: "demo.trycloudflare.com", origin: "https://demo.trycloudflare.com", "sec-fetch-site": "same-origin" };
+		assert.equal(browserAPIRefusal(request("https://localhost:3000/api/chats", { method: "POST", headers }), { LH_ALLOWED_HOSTS: "demo.trycloudflare.com" }), undefined);
 	});
 
 	it("leaves reads alone, since a cross-site page cannot read the response", () => {

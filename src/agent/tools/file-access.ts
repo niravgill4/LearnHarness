@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { CLOUD_FILES_UNAVAILABLE, cloudMode } from "../../core/cloud-mode.ts";
 
 /** Learner-source policy seam, based on lickbot's #157. The server supplies
  * current preferences per operation; agents never import the settings store.
@@ -21,7 +22,13 @@ let currentPolicy: () => FileAccessPolicy = () => OPEN_POLICY;
 
 export function setFileAccessPolicy(provider: () => FileAccessPolicy): void { currentPolicy = provider; }
 
+/** Cloud mode has no learner files on this disk. Independent of preferences. */
+export function assertLearnerFilesAvailable(): void {
+	if (cloudMode()) throw new Error(CLOUD_FILES_UNAVAILABLE);
+}
+
 export function fileAccessPolicy(): FileAccessPolicy {
+	assertLearnerFilesAvailable();
 	let policy: FileAccessPolicy;
 	try { policy = currentPolicy(); }
 	catch { throw new Error("File-access configuration error: preferences cannot be read. Repair File access in Settings → Agent → Tools."); }

@@ -282,12 +282,11 @@ function createChatGPT({ store, openExternal, fetch: request = globalThis.fetch,
 				listener.listen(0, "127.0.0.1", resolve);
 			});
 			const redirectUri = `http://127.0.0.1:${listener.address().port}/auth/callback`;
+			const solicited = (params) => ["state", "code", "client_id", "error"].every((key) => params.getAll(key).length <= 1) && params.get("state") === expectedState;
 			const processCallback = async (params) => {
 				if (consumed) return;
 				// Reject duplicate parameters and unsolicited callbacks without consuming a valid pending attempt.
-				if (["state", "code", "client_id", "error"].some((key) => params.getAll(key).length > 1) || params.get("state") !== expectedState) {
-					throw fail("identity");
-				}
+				if (!solicited(params)) throw fail("identity");
 				consumed = true;
 				cleanup();
 				try {
@@ -336,6 +335,7 @@ function createChatGPT({ store, openExternal, fetch: request = globalThis.fetch,
 				res.setHeader("Content-Security-Policy", "default-src 'none'");
 				res.setHeader("Referrer-Policy", "no-referrer");
 				if (req.method !== "GET" || callback.origin !== new URL(redirectUri).origin || callback.pathname !== "/auth/callback" || req.headers.host !== new URL(redirectUri).host || consumed) { res.writeHead(404).end(); return; }
+				if (!solicited(callback.searchParams)) { res.writeHead(400).end(); return; }
 				res.writeHead(200, { "content-type": "text/plain; charset=utf-8" }).end("Return to Cognera to view the sign-in result. You may close this tab.");
 				try { await processCallback(callback.searchParams); } catch {}
 			});
